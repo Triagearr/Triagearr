@@ -67,4 +67,4 @@ The score is computed per-torrent, persisted to the `scores` table, and exposed 
 ## References
 
 - [docs/SCORING.md](../SCORING.md) — the algorithm spelled out
-- Maintainerr rules engine for contrast: https://docs.maintainerr.info/4.0.0/rules
+- Maintainerr rules engine for contrast (originally cited at version 4.0.0; current docs): https://docs.maintainerr.info/rules/
