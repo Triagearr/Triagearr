@@ -140,12 +140,7 @@ networks:
     external: true
 ```
 
-Tinyauth bypass for `/api/*` (so the React UI can fetch without auth bounce):
-
-```env
-# in stacks/infra/.env (sops-encrypted)
-TINYAUTH_APPS_TRIAGEARR_PATH_ALLOW=^/api/.*
-```
+**Do not bypass `/api/*` in the forward-auth proxy** (e.g. tinyauth's `PATH_ALLOW=^/api/.*`) unless built-in auth is enabled in Settings → Security. Without it the API is open, and it can change settings and start live runs that delete media. No bypass is needed for the UI: it calls the API on its own origin, so the proxy's session cookie is sent with every request.
 
 ## Filesystem permissions
 

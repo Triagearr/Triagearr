@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Deployment guide: no longer recommends letting `/api/*` through the forward-auth proxy, which left the API open when built-in auth is off. If you followed it, remove the bypass or enable auth in Settings → Security.
+
 ## [1.0.0-rc7] - 2026-12-23
 
 ### Fixed
