@@ -33,7 +33,7 @@ type StatNlink func(path string) (size int64, nlink int64, err error)
 // FilesPoller stats each file of each torrent and persists (size, nlink)
 // into torrent_files. Enables the Decider's cross-seed pre-filter
 // (max(nlink)>2 ⇒ deleting frees no disk; see docs/SCORING.md) and feeds the
-// Actor's T3.5 sanity-check seed data. Reliant on ADR-0023's shared-mount
+// Actor's nlink re-check. Reliant on ADR-0023's shared-mount
 // convention: the qBit save_path resolves in Triagearr's namespace.
 type FilesPoller struct {
 	Store    FilesStore
@@ -95,7 +95,7 @@ func (p *FilesPoller) tick(ctx context.Context) error {
 				// File genuinely gone (rename race, *arr atomic-move replacement,
 				// manual delete). NULL nlink is the truthful value to persist —
 				// the Decider treats NULL as "unknown, keep eligible" so the
-				// Actor's T3.5 will catch any TOCTOU re-appearance.
+				// Actor's nlink re-check will catch any TOCTOU re-appearance.
 				missing++
 			default:
 				// Transient FS error (EIO, EACCES, NFS hiccup). Flag the row

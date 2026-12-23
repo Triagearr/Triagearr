@@ -27,11 +27,11 @@ func TestStub_AllOperationalMethodsErrorOut(t *testing.T) {
 	require.NoError(t, err)
 	ctx := context.Background()
 
-	require.ErrorContains(t, c.HealthCheck(ctx), "not implemented in M1")
+	require.ErrorContains(t, c.HealthCheck(ctx), "not implemented")
 
 	items, err := c.ListMedia(ctx)
 	require.Nil(t, items)
-	require.ErrorContains(t, err, "ListMedia not implemented in M1")
+	require.ErrorContains(t, err, "ListMedia not implemented")
 
 	// Stubs deliberately do not implement FileDeleter — the type-assert in
 	// the registry/actor path is the gate, not a stub error message.

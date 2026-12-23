@@ -88,7 +88,7 @@ func (s *Store) MaxHistoryID(ctx context.Context, arrType triagearr.ArrType) (in
 // was imported from this download_id AND still exists in media_files. The
 // JOIN drops imports whose fileId no longer matches a current media_files
 // entry (post-upgrade, manual delete) — keeping the linker output aligned
-// with what M5 actor can actually act on.
+// with what the Actor can actually act on.
 //
 // Size comes from media_files (mf.size), the current on-disk file size pulled
 // from the live *arr file API — not the import-history size, which old *arr

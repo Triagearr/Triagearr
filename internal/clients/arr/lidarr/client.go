@@ -1,6 +1,6 @@
-// Package lidarr is a placeholder Lidarr client. M1 ships a stub that satisfies
+// Package lidarr is a placeholder Lidarr client. It is a stub that satisfies
 // the ArrInstance interface; the real implementation lands when Lidarr support
-// becomes a priority (post-M5).
+// becomes a priority.
 package lidarr
 
 import (

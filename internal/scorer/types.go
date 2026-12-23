@@ -1,4 +1,4 @@
-// Package scorer implements Triagearr's DeleteScore engine (M3).
+// Package scorer implements Triagearr's DeleteScore engine.
 //
 // The scorer reads the passive observations produced by the pollers (torrents,
 // trackers, snapshots, arr_imports) and emits a per-torrent breakdown of the

@@ -39,7 +39,7 @@ type MediaItem struct {
 }
 
 // MediaFile is one on-disk file owned by an *arr media item. Sonarr maps these
-// to `episodeFile.id`, Radarr to `movieFile.id`. The actor (M5) uses the
+// to `episodeFile.id`, Radarr to `movieFile.id`. The actor uses the
 // file_id to issue granular DELETEs without touching siblings of the same
 // series/movie.
 type MediaFile struct {
@@ -70,7 +70,7 @@ var ErrNotFound = errors.New("not found upstream")
 //
 // Deletion is per-file (episodeFile/movieFile) and lives on the optional
 // FileDeleter interface — *arr clients that can act type-assert into it,
-// stubs do not. M5's Actor consumes FileDeleter, not ArrInstance, for the
+// stubs do not. The Actor consumes FileDeleter, not ArrInstance, for the
 // destructive step.
 type ArrInstance interface {
 	Name() string
@@ -82,7 +82,7 @@ type ArrInstance interface {
 }
 
 // FileDeleter is the optional capability for *arr clients that can delete a
-// single library file (one episodeFile.id / movieFile.id). The Actor (M5)
+// single library file (one episodeFile.id / movieFile.id). The Actor
 // fans the per-torrent decision out into N per-file DELETE calls.
 type FileDeleter interface {
 	DeleteMediaFile(ctx context.Context, fileID int64, opts DeleteOpts) error
@@ -117,7 +117,7 @@ type Torrent struct {
 	Leechers     int
 	State        TorrentState
 	LastActivity time.Time
-	// Private mirrors qBit's `private` flag. The scorer (M3) gates several
+	// Private mirrors qBit's `private` flag. The scorer gates several
 	// factors on this regime (ratio-obligation vs swarm-only); see SCORING.md.
 	Private bool
 	// Tags is qBit's comma-separated tag string, preserved verbatim.
@@ -155,7 +155,7 @@ func (s TrackerStatus) String() string {
 }
 
 // TrackerInfo is one tracker attached to a torrent. The host is parsed from
-// the URL to match the `tracker_policies` table (ADR-0026); the scorer (M3)
+// the URL to match the `tracker_policies` table (ADR-0026); the scorer
 // reads the parsed host, not the raw URL.
 type TrackerInfo struct {
 	URL    string
@@ -236,7 +236,7 @@ type TorrentClient interface {
 
 // FileLister is the optional capability for *arr clients that expose per-file
 // metadata (Sonarr episode files, Radarr movie files). Stub clients omit it.
-// The arr poller (M2) type-asserts on this interface to fan out file calls.
+// The arr poller type-asserts on this interface to fan out file calls.
 type FileLister interface {
 	ListMediaFiles(ctx context.Context, mediaID MediaID) ([]MediaFile, error)
 }
@@ -246,7 +246,7 @@ type FileLister interface {
 // was created when *arr hard-linked the torrent into its library.
 type ImportRecord struct {
 	HistoryID    int64  // *arr-side history.id, used as the delta cursor
-	FileID       int64  // *arr file_id (episodeFile.id / movieFile.id) — DELETE target for M5
+	FileID       int64  // *arr file_id (episodeFile.id / movieFile.id) — DELETE target
 	DownloadID   Hash   // qBit info-hash, lowercased
 	DroppedPath  string // source path as reported by *arr at import time
 	ImportedPath string // destination path inside the *arr library
@@ -308,7 +308,7 @@ type RunItem struct {
 
 // Link is one resolved (*arr file ↔ qBit torrent) edge, joining what *arr
 // recorded at import time with the current media_files snapshot. Returned by
-// the linker (ADR-0012) and consumed by the M5 actor as the per-file DELETE
+// the linker (ADR-0012) and consumed by the Actor as the per-file DELETE
 // target list.
 type Link struct {
 	ArrType      ArrType
@@ -318,7 +318,7 @@ type Link struct {
 	TitleSlug    string // URL slug for Sonarr/Radarr deep links; empty for other arr types
 	DroppedPath  string // *arr-side source path at import (diagnostic only)
 	ImportedPath string // *arr-side library path at import (diagnostic only)
-	LivePath     string // current path from media_files (M5 actor source of truth)
+	LivePath     string // current path from media_files (what the Actor deletes)
 	Size         int64
 }
 
@@ -333,14 +333,14 @@ const (
 	ActionSucceeded      ActionStatus = "succeeded"
 	ActionAbortedArrFail ActionStatus = "aborted_arr_fail"
 	ActionFailedQbit     ActionStatus = "failed_qbit"
-	// ActionAbortedNlinkCheck: T3.5 hit a non-ENOENT stat error (EACCES, EIO,
+	// ActionAbortedNlinkCheck: the nlink re-check hit a non-ENOENT stat error (EACCES, EIO,
 	// missing save_path) before reaching the nlink decision. *arr deletes for
 	// this candidate already succeeded — the action is aborted before the qBit
 	// step, leaving *arr to re-monitor + re-grab. Distinct from ArrFail so a
 	// post-mortem doesn't blame the *arr layer when the actual failure was the
 	// FS namespace probe.
 	ActionAbortedNlinkCheck ActionStatus = "aborted_nlink_check"
-	// ActionSkippedCrossSeed: T3.5 saw nlink>1 on at least one file after the
+	// ActionSkippedCrossSeed: the nlink re-check saw nlink>1 on at least one file after the
 	// *arr fan-out, so deleting the qBit torrent would harm a cross-seed peer
 	// without freeing disk. *arr deletes are NOT rolled back (see
 	// HARDLINK_TOPOLOGY.md case 4): nlink stays ≥1 thanks to the surviving peer.

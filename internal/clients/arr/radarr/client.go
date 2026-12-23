@@ -89,7 +89,7 @@ func (c *Client) ListMedia(ctx context.Context) ([]triagearr.MediaItem, error) {
 }
 
 // movieFile mirrors Radarr's /api/v3/moviefile entry. Only the fields used
-// by the linker and the actor (M5) are captured.
+// by the linker and the actor are captured.
 type movieFile struct {
 	ID      int64  `json:"id"`
 	MovieID int64  `json:"movieId"`

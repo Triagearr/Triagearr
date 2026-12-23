@@ -4,11 +4,11 @@
 // docs/HARDLINK_TOPOLOGY.md and ADR-0003.
 //
 // One Execute call processes the run's items in order: for each candidate
-// it fans out per-file *arr DELETEs, runs the T3.5 atomic nlink re-check
+// it fans out per-file *arr DELETEs, runs the nlink re-check
 // (HARDLINK_TOPOLOGY.md), then issues the whole-torrent qBit DELETE. Failures
 // are logged per-file in audit_log so a post-mortem can reconstruct partial
 // states (8 OK + 1 failed + 1 not-attempted on a season pack). Cross-seed
-// safety is enforced at action time by the T3.5 stat; ADR-0023 makes the
+// safety is enforced at action time by the nlink re-check; ADR-0023 makes the
 // stat namespace-safe.
 package actor
 
@@ -49,7 +49,7 @@ type Source interface {
 }
 
 // TorrentClient is the download-client subset the Actor uses: the torrent's
-// current state, its files (for the T3.5 stat sweep) and the destructive
+// current state, its files (for the nlink re-check sweep) and the destructive
 // whole-torrent delete. Implemented by *qbit.Client today; any future client (Deluge, etc.)
 // must satisfy the same interface. Per ADR-0027 the Actor retries only its own
 // writes (Delete); reads must self-retry transient failures
@@ -78,7 +78,7 @@ type Options struct {
 	// Exclusions applies the configured category/tag filters to the client's
 	// current answer. Nil means no filter.
 	Exclusions func(t triagearr.Torrent) []string
-	// Stat is the T3.5 hardlink-count probe. nil falls back to
+	// Stat is the hardlink-count probe. nil falls back to
 	// pollers.DefaultStatNlink (Linux syscall.Stat_t). Tests inject a fake to
 	// drive nlink scenarios without touching the filesystem.
 	Stat pollers.StatNlink
@@ -235,7 +235,7 @@ func (a *Actor) processCandidate(ctx context.Context, runID int64, item triagear
 		return a.finish(ctx, actionID, triagearr.ActionAbortedArrFail, 0, err)
 	}
 
-	// Preflight — same sweep as T3.5, before anything is destroyed. *arr deletes
+	// Preflight — same sweep as the re-check below, before anything is destroyed. *arr deletes
 	// are irreversible: a torrent the client no longer knows, or a cross-seed
 	// peer that appeared since the last files poll, must be caught here, not
 	// after the library copy is gone.
@@ -253,7 +253,7 @@ func (a *Actor) processCandidate(ctx context.Context, runID int64, item triagear
 		return a.finish(ctx, actionID, triagearr.ActionAbortedArrFail, 0, err)
 	}
 
-	// T3.5 — atomic per-file hardlink re-check (HARDLINK_TOPOLOGY.md). The
+	// Per-file hardlink re-check (HARDLINK_TOPOLOGY.md). The
 	// Decider already filtered cross-seed candidates at election time, but a
 	// new cross-seed peer can appear in the TOCTOU window between scoring
 	// and action. If ANY file still has nlink > 1 after the *arr deletes, the
@@ -314,7 +314,7 @@ func (a *Actor) recheck(ctx context.Context, hash triagearr.Hash) (triagearr.Tor
 
 // checkNlink stats every file of the torrent and reports skip=true as soon as
 // one has more than ceiling hardlinks. It runs twice: as a preflight (ceiling 2
-// when an *arr import holds the second link) and as T3.5 after the *arr deletes
+// when an *arr import holds the second link) and as the re-check after the *arr deletes
 // (ceiling 1). auditOK records the clean outcome; the preflight only audits
 // when it stops the candidate. It fetches the torrent's current file
 // list from qBit (authoritative — the in-store torrent_files snapshot can lag
@@ -369,7 +369,7 @@ func (a *Actor) checkNlink(ctx context.Context, actionID int64, t triagearr.Torr
 	}
 	if auditOK {
 		a.audit(ctx, actionID, triagearr.AuditStepNlinkCheck, triagearr.AuditOutcomeOK, "", 0,
-			fmt.Sprintf("checked=%d gone=%d", checked, gone))
+			fmt.Sprintf("%d file(s) with no other hardlink, %d already gone", checked, gone))
 	}
 	return false, nil
 }
@@ -400,7 +400,7 @@ func (a *Actor) fanoutArr(ctx context.Context, actionID int64, links []triagearr
 			return deleters[i].DeleteMediaFile(ctx, lk.FileID, delOpts)
 		}, retry.WithSleep(a.opts.sleep))
 		// Upgraded or removed by hand since the last *arr poll (or deleted by an
-		// attempt whose response was lost): nothing left to delete. T3.5 still
+		// attempt whose response was lost): nothing left to delete. The nlink re-check still
 		// vetoes the qBit step if the inode has another holder.
 		if errors.Is(err, triagearr.ErrNotFound) {
 			a.audit(ctx, actionID, triagearr.AuditStepArrDelete, triagearr.AuditOutcomeOK, kind, lk.FileID, "already gone")

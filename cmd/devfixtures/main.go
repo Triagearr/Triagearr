@@ -1,6 +1,6 @@
 // Command devfixtures boots stateful in-memory fakes for qBittorrent,
 // Sonarr, and Radarr, pre-seeded from a YAML scenario file. It exists so
-// developers can iterate on the React UI (and the Actor in M5+) against
+// developers can iterate on the React UI (and the Actor) against
 // realistic data without touching the production homelab.
 //
 // Usage:

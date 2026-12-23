@@ -62,12 +62,12 @@ func (c *Client) Act() bool { return c.act }
 
 // HealthCheck reports the stub as unhealthy with an explanatory error.
 func (c *Client) HealthCheck(_ context.Context) error {
-	return fmt.Errorf("%s client not implemented in M1", c.typ)
+	return fmt.Errorf("%s client not implemented", c.typ)
 }
 
 // ListMedia returns nil + an explanatory error.
 func (c *Client) ListMedia(_ context.Context) ([]triagearr.MediaItem, error) {
-	return nil, fmt.Errorf("%s ListMedia not implemented in M1", c.typ)
+	return nil, fmt.Errorf("%s ListMedia not implemented", c.typ)
 }
 
 var _ triagearr.ArrInstance = (*Client)(nil)

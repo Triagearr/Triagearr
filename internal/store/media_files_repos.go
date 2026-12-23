@@ -19,7 +19,7 @@ const upsertMediaFileSQL = `
 `
 
 // UpsertMediaFile records (or refreshes) one *arr-owned file. The file_id is
-// the *arr-side primary key (episodeFile.id / movieFile.id), reused by M5
+// the *arr-side primary key (episodeFile.id / movieFile.id), reused by the
 // Actor for granular DELETEs.
 func (s *Store) UpsertMediaFile(ctx context.Context, f triagearr.MediaFile) error {
 	now := time.Now().UTC()

@@ -103,7 +103,7 @@ func TestTorrentFilesByHash_UnknownHashEmpty(t *testing.T) {
 
 // TestMaxNlinkByHashes pins the cross-seed pre-filter semantics: the Decider
 // treats a hash *absent* from the result as "unsampled, keep eligible" and
-// lets the Actor's T3.5 stat re-check catch any conflict atomically. So a hash
+// lets the Actor's nlink re-check catch any conflict atomically. So a hash
 // whose files all have NULL nlink must NOT appear, while a hash with at least
 // one sampled file reports the max across its files.
 func TestMaxNlinkByHashes(t *testing.T) {

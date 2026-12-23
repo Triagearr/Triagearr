@@ -9,7 +9,7 @@ import (
 )
 
 // TorrentFileRow is the persisted view used by the Decider's cross-seed
-// pre-filter (max-nlink lookup) and the Actor's T3.5 stat re-check.
+// pre-filter (max-nlink lookup) and the Actor's nlink re-check.
 type TorrentFileRow struct {
 	TorrentHash string     `db:"torrent_hash"`
 	RelPath     string     `db:"rel_path"`
@@ -122,7 +122,7 @@ func (s *Store) TorrentFilesByHash(ctx context.Context, hash triagearr.Hash) ([]
 // MaxNlinkByHashes returns the max(nlink) per torrent hash, scoped to the
 // passed hash set. Hashes with no sampled file (all NULL) are absent from the
 // result — callers treat absence as "unsampled, keep eligible" (the Decider
-// pre-filter), letting T3.5 catch the conflict atomically at action time.
+// pre-filter), letting the nlink re-check catch the conflict atomically at action time.
 func (s *Store) MaxNlinkByHashes(ctx context.Context, hashes []triagearr.Hash) (map[triagearr.Hash]int64, error) {
 	out := map[triagearr.Hash]int64{}
 	if len(hashes) == 0 {

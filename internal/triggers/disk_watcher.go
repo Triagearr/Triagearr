@@ -76,7 +76,7 @@ type DiskWatcher struct {
 	// trigger (ADR-0015).
 	DaemonLive bool
 	// Actor executes runs resolved to "live". When nil the watcher behaves
-	// as in M4 (plan only, no destructive call).
+	// as in dry-run (plan only, no destructive call).
 	Actor *actor.Actor
 	// Notifier delivers a post-action report after a live pressure run that
 	// reached the Actor. Nil (or empty) disables notifications (ADR-0021).

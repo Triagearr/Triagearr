@@ -19,7 +19,7 @@ import (
 func scoreCommand(configFlag cli.Flag) *cli.Command {
 	return &cli.Command{
 		Name:  "score",
-		Usage: "compute, inspect, and persist DeleteScores (M3)",
+		Usage: "compute, inspect, and persist DeleteScores",
 		Commands: []*cli.Command{
 			{
 				Name:      "explain",

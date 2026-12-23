@@ -92,7 +92,7 @@ func (c *Client) ListMedia(ctx context.Context) ([]triagearr.MediaItem, error) {
 }
 
 // episodeFile mirrors Sonarr's /api/v3/episodefile entry. Only the fields used
-// by the linker and the actor (M5) are captured.
+// by the linker and the actor are captured.
 type episodeFile struct {
 	ID       int64  `json:"id"`
 	SeriesID int64  `json:"seriesId"`

@@ -239,7 +239,7 @@ func globalAvgFromStats(by map[string]store.SnapshotStats) float64 {
 	return sum / float64(n)
 }
 
-// scoreInputs runs the seven factors over already-fetched torrent metadata.
+// scoreInputs runs every factor over already-fetched torrent metadata.
 // Snapshot stats are passed in so ScoreAll's two-pass flow doesn't re-fetch
 // them per torrent — the caller is responsible for loading them once. This
 // fetches trackers + linked media individually; ScoreAll prefers

@@ -122,7 +122,7 @@ func (f *fakeSource) ForgetTorrent(_ context.Context, hash triagearr.Hash) error
 }
 
 // fakeQbit records every Delete call and can be programmed to fail N times.
-// Per-hash file lists drive the T3.5 stat sweep.
+// Per-hash file lists drive the nlink re-check sweep.
 type fakeQbit struct {
 	mu         sync.Mutex
 	calls      []triagearr.Hash
@@ -158,8 +158,8 @@ func (q *fakeQbit) TorrentFiles(_ context.Context, h triagearr.Hash) ([]triagear
 	if files, ok := q.files[h]; ok {
 		return files, nil
 	}
-	// Default: one sentinel file so T3.5 can proceed. Tests that need specific
-	// file lists (T3.5 nlink scenarios) populate q.files explicitly.
+	// Default: one sentinel file so the nlink re-check can proceed. Tests that need specific
+	// file lists (nlink scenarios) populate q.files explicitly.
 	return []triagearr.TorrentFile{{Name: "file.mkv"}}, nil
 }
 
@@ -453,11 +453,11 @@ func TestActor_CronTriggered_Refused(t *testing.T) {
 	require.Empty(t, q.calls)
 }
 
-// TestActor_T35_SkipsCrossSeed exercises the atomic nlink re-check: a file
+// TestActor_NlinkRecheck_SkipsCrossSeed exercises the atomic nlink re-check: a file
 // reporting nlink>1 after the *arr fan-out indicates a cross-seed peer (or
 // some other inode-sharing holder) appeared between scoring and action. The
 // qBit delete must be aborted so the peer keeps seeding.
-func TestActor_T35_SkipsCrossSeed(t *testing.T) {
+func TestActor_NlinkRecheck_SkipsCrossSeed(t *testing.T) {
 	items := []triagearr.RunItem{{Rank: 0, TorrentHash: "h", SizeBytes: 1000}}
 	src := newFakeSource(liveRun(items), items, map[triagearr.Hash][]triagearr.Link{
 		"h": {{ArrType: triagearr.ArrTypeSonarr, FileID: 1}},
@@ -476,7 +476,7 @@ func TestActor_T35_SkipsCrossSeed(t *testing.T) {
 	a := actor.New(actor.Options{Source: src, Client: q, Deleter: resolverFor(d), Stat: stat})
 
 	require.NoError(t, a.Execute(context.Background(), 1))
-	require.Empty(t, q.calls, "qBit delete must not run when T3.5 sees nlink>1")
+	require.Empty(t, q.calls, "qBit delete must not run when the nlink re-check sees nlink>1")
 	require.Equal(t, []int64{1}, d.calls, "*arr deletes already happened (not rolled back)")
 	require.Equal(t, triagearr.ActionSkippedCrossSeed, src.actions[1].Status)
 	require.Equal(t, int64(0), src.actions[1].FreedBytes)
@@ -491,11 +491,11 @@ func TestActor_T35_SkipsCrossSeed(t *testing.T) {
 	require.Contains(t, rows[1].Detail, "nlink=2")
 }
 
-// TestActor_T35_StatErrorAborts exercises the "fanoutArr succeeded then T3.5
+// TestActor_NlinkRecheck_StatErrorAborts exercises the "fanoutArr succeeded then nlink re-check
 // stat hit a non-ENOENT error" case (EACCES / EIO / lost mount). The action
 // must record ActionAbortedNlinkCheck — not ActionAbortedArrFail, which would
 // misdirect the post-mortem to the *arr layer that actually succeeded.
-func TestActor_T35_StatErrorAborts(t *testing.T) {
+func TestActor_NlinkRecheck_StatErrorAborts(t *testing.T) {
 	items := []triagearr.RunItem{{Rank: 0, TorrentHash: "h", SizeBytes: 1000}}
 	src := newFakeSource(liveRun(items), items, map[triagearr.Hash][]triagearr.Link{
 		"h": {{ArrType: triagearr.ArrTypeSonarr, FileID: 1}},
@@ -514,16 +514,16 @@ func TestActor_T35_StatErrorAborts(t *testing.T) {
 	a := actor.New(actor.Options{Source: src, Client: q, Deleter: resolverFor(d), Stat: stat})
 
 	require.NoError(t, a.Execute(context.Background(), 1))
-	require.Empty(t, q.calls, "qBit delete must not run when T3.5 stat failed")
+	require.Empty(t, q.calls, "qBit delete must not run when the stat failed")
 	require.Equal(t, []int64{1}, d.calls, "*arr deletes already happened (not rolled back)")
 	require.Equal(t, triagearr.ActionAbortedNlinkCheck, src.actions[1].Status,
 		"must NOT be ActionAbortedArrFail — the *arr layer succeeded")
 }
 
-// TestActor_T35_EnoentProceeds: a stale qBit file list pointing at an inode
+// TestActor_NlinkRecheck_EnoentProceeds: a stale qBit file list pointing at an inode
 // already removed (cleanup script, manual rm, prior crash) is not a conflict
 // — nothing to protect on the *arr side. Proceed with qBit delete.
-func TestActor_T35_EnoentProceeds(t *testing.T) {
+func TestActor_NlinkRecheck_EnoentProceeds(t *testing.T) {
 	items := []triagearr.RunItem{{Rank: 0, TorrentHash: "h", SizeBytes: 1000}}
 	src := newFakeSource(liveRun(items), items, map[triagearr.Hash][]triagearr.Link{
 		"h": {{ArrType: triagearr.ArrTypeSonarr, FileID: 1}},

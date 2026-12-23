@@ -34,7 +34,7 @@ type MaintenanceConfig struct {
 	DailyRetention time.Duration
 	// TorrentRetention drops torrents (and their snapshots/trackers) whose
 	// last_seen is older than this. Default 7d — large enough to absorb qBit
-	// flaps, small enough that the M3 scorer never evaluates a ghost. arr_imports
+	// flaps, small enough that the scorer never evaluates a ghost. arr_imports
 	// is kept (it's *arr-side history, independent of qBit lifecycle).
 	TorrentRetention time.Duration
 	// VacuumEnabled gates the post-cleanup VACUUM.

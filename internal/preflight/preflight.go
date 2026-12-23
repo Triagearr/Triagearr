@@ -1,7 +1,7 @@
 // Package preflight enforces ADR-0023 at boot: it samples a handful of qBit
 // save_paths and stat()s them in Triagearr's namespace. A path the operator's
 // qBit reports but Triagearr can't see means the container is mounted
-// inconsistently — every downstream assumption (Decider prefix match, T3.5
+// inconsistently — every downstream assumption (Decider prefix match, nlink re-check
 // nlink stat, files poller) is broken, so we refuse to start.
 package preflight
 

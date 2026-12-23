@@ -1,8 +1,7 @@
 // Package qbit is a thin client for the qBittorrent WebUI API v2.
 //
 // We rely on cookie-based auth (POST /api/v2/auth/login) and a small subset of
-// endpoints sufficient for M1 observation. The DeleteOpts-bearing Delete method
-// is declared on the interface but explicitly not wired in M1 — it lives in M5.
+// endpoints: listing torrents, their files and trackers, and deleting one.
 package qbit
 
 import (
