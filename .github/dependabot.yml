@@ -1,3 +1,4 @@
+# cooldown: let a release age a week before proposing it (time for a compromised version to be caught and yanked).
 version: 2
 updates:
   - package-ecosystem: gomod
@@ -5,6 +6,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     ignore:
       # 0.3+ compiles in AMQP, XMPP and OpenPGP clients we never use (docs/STACK.md).
@@ -14,11 +17,14 @@ updates:
       go-deps:
         patterns: ["*"]
 
-  - package-ecosystem: npm
+  # "bun", not "npm": the npm updater leaves bun.lock alone and `bun install --frozen-lockfile` then fails.
+  - package-ecosystem: bun
     directory: /web
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       web-deps:
@@ -29,6 +35,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -38,3 +46,5 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
