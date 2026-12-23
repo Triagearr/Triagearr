@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-rc8] - 2026-12-23
+
 ### Security
 
 - **An operator account is now required.** The dashboard asks you to create it on the first visit; until then the API answers 401 to anything but the `X-API-Key`. **After upgrading without an account:** create one, and add the key to scripts that call the API. If a reverse proxy already authenticates every request, `/api/*` included, set `http.external_auth: true` in `config.yml` to keep the previous behaviour ([ADR-0034](docs/adr/0034-mandatory-operator-account.md)).
