@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-rc9] - 2026-12-23
+
 **Coming from a version older than 1.0.0-rc3, start with a new database**: the older ones are not upgraded.
 
 ### Changed
