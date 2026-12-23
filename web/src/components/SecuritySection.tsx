@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { m } from "@/paraglide/messages";
 
-/** SecuritySection drives the opt-in built-in auth from the Settings page. */
+/** SecuritySection manages the operator account from the Settings page. */
 export function SecuritySection() {
   const session = useSession();
   // The generated-password card lives here, not inside the panels: enabling auth
@@ -56,7 +56,7 @@ export function SecuritySection() {
         {!status?.auth_enabled ? (
           <EnablePanel onGenerated={setGenerated} />
         ) : (
-          <ManagePanel onGenerated={setGenerated} />
+          <ManagePanel onGenerated={setGenerated} canDisable={status.external_auth} />
         )}
         {generated && <GeneratedPasswordCard password={generated} />}
       </CardContent>
@@ -156,12 +156,16 @@ function GeneratedPasswordCard({ password }: { password: string }) {
   );
 }
 
-function ManagePanel({ onGenerated }: { onGenerated: (pw: string) => void }) {
+function ManagePanel({ onGenerated, canDisable }: { onGenerated: (pw: string) => void; canDisable: boolean }) {
   return (
     <div className="space-y-4">
       <ChangePasswordForm onGenerated={onGenerated} />
-      <hr className="border-border" />
-      <DisableAuthForm />
+      {canDisable && (
+        <>
+          <hr className="border-border" />
+          <DisableAuthForm />
+        </>
+      )}
     </div>
   );
 }

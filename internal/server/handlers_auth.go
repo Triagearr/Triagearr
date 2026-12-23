@@ -15,6 +15,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Triagearr/Triagearr/internal/auth"
+	"github.com/Triagearr/Triagearr/internal/store"
 )
 
 // dummyHash is a real bcrypt hash precomputed at init so the unknown-user
@@ -36,6 +37,8 @@ const sessionCookieName = "triagearr_session"
 
 type sessionStatusResponse struct {
 	AuthEnabled   bool   `json:"auth_enabled"`
+	SetupRequired bool   `json:"setup_required"` // no operator account yet, and none may be skipped
+	ExternalAuth  bool   `json:"external_auth"`
 	Authenticated bool   `json:"authenticated"`
 	Username      string `json:"username,omitempty"`
 }
@@ -48,6 +51,8 @@ func (s *Server) handleSessionStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp.AuthEnabled = enabled
+	resp.ExternalAuth = s.opts.ExternalAuth
+	resp.SetupRequired = !enabled && !s.opts.ExternalAuth
 	if enabled {
 		if uid, ok := s.resolveSession(r); ok {
 			if u, err := s.opts.Store.GetAuthUserByID(r.Context(), uid); err == nil {
@@ -95,7 +100,7 @@ func (s *Server) handleSessionLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, sessionStatusResponse{
-		AuthEnabled: true, Authenticated: true, Username: user.Username,
+		AuthEnabled: true, ExternalAuth: s.opts.ExternalAuth, Authenticated: true, Username: user.Username,
 	})
 }
 
@@ -106,6 +111,8 @@ func (s *Server) handleSessionLogout(w http.ResponseWriter, r *http.Request) {
 	clearSessionCookie(w, r)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "logged_out"})
 }
+
+const msgAccountExists = "an operator account already exists — use POST /api/v1/auth/password to rotate the password"
 
 type authEnableRequest struct {
 	Username string `json:"username"`
@@ -124,7 +131,7 @@ func (s *Server) handleAuthEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if enabled {
-		writeError(w, http.StatusConflict, "authentication is already enabled — use POST /api/v1/auth/password to rotate the password")
+		writeError(w, http.StatusConflict, msgAccountExists)
 		return
 	}
 	var req authEnableRequest
@@ -145,7 +152,12 @@ func (s *Server) handleAuthEnable(w http.ResponseWriter, r *http.Request) {
 		writeInternal(w, err)
 		return
 	}
-	uid, err := s.opts.Store.InsertAuthUser(r.Context(), username, hash)
+	uid, err := s.opts.Store.InsertFirstAuthUser(r.Context(), username, hash)
+	if errors.Is(err, store.ErrAuthUserExists) {
+		s.invalidateAuthState()
+		writeError(w, http.StatusConflict, msgAccountExists)
+		return
+	}
 	if err != nil {
 		writeInternal(w, fmt.Errorf("creating user: %w", err))
 		return
@@ -167,6 +179,10 @@ type authDisableRequest struct {
 }
 
 func (s *Server) handleAuthDisable(w http.ResponseWriter, r *http.Request) {
+	if !s.opts.ExternalAuth {
+		writeError(w, http.StatusConflict, "an operator account is required — set http.external_auth if a reverse proxy authenticates every request")
+		return
+	}
 	var req authDisableRequest
 	if !decodeJSONBody(w, r, &req) {
 		return

@@ -51,7 +51,7 @@ docker run -d \
 
 `config.yml` must exist before the first start. It needs `http.bind: ":9494"` (the example has it): on the built-in default, `127.0.0.1:9494`, a published port reaches nothing.
 
-> ⚠️ **The API is open until you enable auth**, and it can start live runs that delete media. The command above publishes it on loopback only. Before exposing it further, enable a username/password in Settings → Security, or put the whole host, `/api/*` included, behind an authenticating reverse proxy.
+> **Open the dashboard right after the first start and create the operator account.** Until then the API answers nothing without the key in `/config/api_key`, but whoever opens the page first creates the account. Behind a reverse proxy that already authenticates every request, set `http.external_auth: true` instead: see [below](#behind-traefik-and-a-forward-auth-proxy).
 
 There is no `TRIAGEARR_API_KEY` to set: the HTTP API key is auto-generated to
 `/config/api_key` (Sonarr-style, `0600`) on first boot. Only the *arr/qBit/Telegram
@@ -128,7 +128,7 @@ Add to the service above, with your own middleware name (tinyauth here), and dro
       traefik.http.services.triagearr.loadbalancer.server.port: "9494"
 ```
 
-**Do not bypass `/api/*` in the forward-auth proxy** (e.g. tinyauth's `PATH_ALLOW=^/api/.*`) unless built-in auth is enabled in Settings → Security. Without it the API is open, and it can change settings and start live runs that delete media. No bypass is needed for the UI: it calls the API on its own origin, so the proxy's session cookie is sent with every request.
+To skip Triagearr's own account, set `http.external_auth: true` in `config.yml` and restart: the API then trusts every request it receives. **Only do so if the proxy authenticates `/api/*` too** (no bypass such as tinyauth's `PATH_ALLOW=^/api/.*`) **and the port is not published elsewhere**: the API can change settings and start live runs that delete media. No bypass is needed for the UI: it calls the API on its own origin, so the proxy's session cookie is sent with every request.
 
 ## Filesystem permissions
 

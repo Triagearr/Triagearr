@@ -60,9 +60,9 @@ func (s *Server) security(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// auth gates a handler when built-in auth is enabled. It accepts either a
-// valid session cookie or a matching X-API-Key header. When no user has
-// been registered (built-in auth disabled) the handler is invoked directly.
+// auth gates a handler behind a valid session cookie or a matching X-API-Key
+// header. Until the operator account exists only the key opens the API, unless
+// http.external_auth declares that a reverse proxy authenticates every request.
 // On success, an authenticated session is touched (sliding window) and the
 // resolved user ID is attached to the request context.
 func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
@@ -72,14 +72,16 @@ func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
 			writeError(w, http.StatusInternalServerError, "auth state: "+err.Error())
 			return
 		}
-		if !enabled {
+		if !enabled && s.opts.ExternalAuth {
 			h(w, r)
 			return
 		}
 		// 1. Cookie session.
-		if uid, ok := s.resolveSession(r); ok {
-			h(w, withUserID(r, uid))
-			return
+		if enabled {
+			if uid, ok := s.resolveSession(r); ok {
+				h(w, withUserID(r, uid))
+				return
+			}
 		}
 		// 2. X-API-Key (programmatic clients).
 		if s.opts.APIKey != "" {
@@ -88,6 +90,10 @@ func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
 				h(w, r)
 				return
 			}
+		}
+		if !enabled {
+			writeError(w, http.StatusUnauthorized, "setup required — open the dashboard to create the operator account")
+			return
 		}
 		writeError(w, http.StatusUnauthorized, "authentication required")
 	}

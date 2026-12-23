@@ -100,6 +100,30 @@ func (s *Store) InsertAuthUser(ctx context.Context, username, passwordHash strin
 	return res.LastInsertId()
 }
 
+// ErrAuthUserExists is returned by InsertFirstAuthUser when an account exists.
+var ErrAuthUserExists = errors.New("an operator account already exists")
+
+// InsertFirstAuthUser creates the operator account only if there is none. The
+// check and the insert are one statement: of two concurrent setups, one wins.
+func (s *Store) InsertFirstAuthUser(ctx context.Context, username, passwordHash string) (int64, error) {
+	now := time.Now().UTC()
+	res, err := s.writer.ExecContext(ctx, `
+		INSERT INTO auth_users (username, password_hash, created_at, password_changed_at)
+		SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM auth_users)
+	`, username, passwordHash, ts(now), ts(now))
+	if err != nil {
+		return 0, fmt.Errorf("inserting first auth_user: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("reading first auth_user insert result: %w", err)
+	}
+	if n == 0 {
+		return 0, ErrAuthUserExists
+	}
+	return res.LastInsertId()
+}
+
 // UpdateAuthPassword rotates the password hash and bumps password_changed_at.
 func (s *Store) UpdateAuthPassword(ctx context.Context, id int64, passwordHash string) error {
 	now := time.Now().UTC()
@@ -131,8 +155,9 @@ func (s *Store) DeleteAuthUser(ctx context.Context, id int64) error {
 }
 
 // ClearAuthUsers removes every operator account, returning the number deleted.
-// This disables built-in auth (an empty auth_users table is open mode) and is
-// the CLI lockout-recovery path. Sessions cascade away via the foreign key.
+// The dashboard then asks for a new account (or is open, under
+// http.external_auth). This is the CLI lockout-recovery path. Sessions cascade
+// away via the foreign key.
 func (s *Store) ClearAuthUsers(ctx context.Context) (int64, error) {
 	res, err := s.writer.ExecContext(ctx, `DELETE FROM auth_users`)
 	if err != nil {

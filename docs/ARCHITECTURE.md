@@ -306,7 +306,7 @@ The authoritative schema is the single embedded migration [`internal/store/migra
 | `scores` / `score_factors` | Latest computed score per torrent + per-factor breakdown | ~500 / ~3.5k |
 | `runs` / `run_items` | Decider invocations + their ordered candidate plans | grows slowly |
 | `actions` / `audit_log` | Every action taken (or would-have-been) + per-file audit trail | grows slowly |
-| `auth_users` / `auth_sessions` | Opt-in built-in auth (ADR-0019) | tiny |
+| `auth_users` / `auth_sessions` | Operator account and its sessions (ADR-0019, ADR-0034) | tiny |
 | `settings_overrides` | UI-managed config overrides (notifications, etc.) | small |
 
 `maintainerr_collections` is a V2 table and is **not** in the current schema. Tables use composite indexes for the time-range queries the dashboard issues.
@@ -338,10 +338,10 @@ Consequence: infrastructure knobs read only at listener-build time — `http.bin
 
 Served on `127.0.0.1:9494` by default, routed by the stdlib `net/http.ServeMux` (Go 1.22 method-aware patterns + `{hash}` wildcards), middleware applied by handler-wrapping: `s.security(s.auth(s.runRateLimit(h)))`.
 
-**Authentication (ADR-0019)** is opt-in built-in auth, not the old loopback/auth-mode model (removed in M6.1):
+**Authentication (ADR-0019, ADR-0034)** is a single operator account, not the old loopback/auth-mode model (removed in M6.1):
 
-- When no user is registered in `auth_users`, the `auth` middleware is a pass-through — the API is open (intended for a loopback bind behind TinyAuth/Authelia/Caddy).
-- Once a user enables auth, every `auth`-gated handler requires **either** a session cookie (opaque, HttpOnly, SameSite=Lax, 7-day sliding TTL) **or** an `X-API-Key` header (constant-time-compared against the auto-generated key file). Programmatic clients keep using the header.
+- While `auth_users` is empty, `auth`-gated handlers answer 401 unless the request carries the `X-API-Key`; the dashboard shows the account creation form. With `http.external_auth: true` they are open instead (an authenticating proxy covers the whole host).
+- Once the account exists, every `auth`-gated handler requires **either** a session cookie (opaque, HttpOnly, SameSite=Lax, 7-day sliding TTL) **or** an `X-API-Key` header (constant-time-compared against the auto-generated key file). Programmatic clients keep using the header.
 - `POST /api/v1/runs` is rate-limited 1/min/IP; auth-mutating endpoints 5/min/IP (both via `golang.org/x/time/rate`).
 
 Endpoint surface (current):
@@ -353,8 +353,8 @@ GET    /healthz                                   unauthenticated liveness probe
 GET    /api/v1/session                            current session status
 POST   /api/v1/session                            login            (5/min/IP)
 DELETE /api/v1/session                            logout
-POST   /api/v1/auth/enable                         enable built-in auth (5/min/IP)
-POST   /api/v1/auth/disable                        disable           (5/min/IP)
+POST   /api/v1/auth/enable                         create the account (5/min/IP); 409 if one exists
+POST   /api/v1/auth/disable                        remove it (5/min/IP); 409 unless http.external_auth
 POST   /api/v1/auth/password                       change password   (5/min/IP)
 
 # observation

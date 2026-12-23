@@ -2,6 +2,8 @@ import { z } from "zod";
 
 export const SessionStatus = z.object({
   auth_enabled: z.boolean(),
+  setup_required: z.boolean(),
+  external_auth: z.boolean(),
   authenticated: z.boolean(),
   username: z.string().optional(),
 });
@@ -448,7 +450,6 @@ export const ArrConnection = z.object({
   poll: z.boolean(),
   act: z.boolean(),
   tags_exclude: z.array(z.string()).nullable(),
-  categories_only: z.array(z.string()).nullable(),
   timeout_seconds: z.number(),
 });
 export const ArrConnectionList = z.object({

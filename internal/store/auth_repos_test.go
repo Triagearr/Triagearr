@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/Triagearr/Triagearr/internal/store"
 )
 
 func TestAuthUser_Lifecycle(t *testing.T) {
@@ -96,7 +98,7 @@ func TestClearAuthUsers(t *testing.T) {
 
 	has, err := s.HasAuthUser(ctx)
 	require.NoError(t, err)
-	require.False(t, has, "clearing returns the store to open mode")
+	require.False(t, has, "clearing removes the account")
 
 	_, err = s.LookupAuthSession(ctx, "tok")
 	require.ErrorIs(t, err, sql.ErrNoRows, "clearing users must cascade their sessions")
@@ -185,4 +187,14 @@ func TestAuthUser_DeleteCascadesSessions(t *testing.T) {
 
 	_, err = s.LookupAuthSession(ctx, "tok")
 	require.ErrorIs(t, err, sql.ErrNoRows, "deleting the user must cascade its sessions")
+}
+
+func TestInsertFirstAuthUser_OnlyOnce(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	id, err := s.InsertFirstAuthUser(ctx, "admin", "hash")
+	require.NoError(t, err)
+	require.Positive(t, id)
+	_, err = s.InsertFirstAuthUser(ctx, "intruder", "hash")
+	require.ErrorIs(t, err, store.ErrAuthUserExists)
 }

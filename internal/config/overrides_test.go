@@ -199,3 +199,19 @@ func TestRedacted_CoversNotificationSecrets(t *testing.T) {
 	require.NotContains(t, fmt.Sprintf("%+v", c.Redacted()), "s3cret")
 	require.Equal(t, "s3cret", c.Notifications.Slack.WebhookURL, "the live config is untouched")
 }
+
+func TestLoad_ExternalAuth(t *testing.T) {
+	cfg, err := config.Load(writeBaseYAML(t))
+	require.NoError(t, err)
+	require.False(t, cfg.HTTP.ExternalAuth, "an account is required by default")
+	require.False(t, config.IsEditableKey("http.external_auth"), "opening the API takes a file edit, not an API call")
+}
+
+// Files written for an older release must keep loading.
+func TestLoad_RemovedCategoriesOnly(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.yml")
+	require.NoError(t, os.WriteFile(p, []byte("volume:\n  path: /data\narrs:\n  sonarr:\n    categories_only: [\"tv-sonarr\"]\n    act: true\n"), 0o600))
+	cfg, err := config.Load(p)
+	require.NoError(t, err)
+	require.True(t, cfg.Arrs.Sonarr.Act)
+}

@@ -1,12 +1,8 @@
 // Package server exposes Triagearr's HTTP API and serves the embedded React UI.
 //
-// Authentication is opt-in via the dashboard (ADR-0019): when no user is
-// registered in auth_users the API is open and the operator relies on
-// whatever upstream protection they configure (TinyAuth, Authelia, private
-// network, nothing). Once enabled from Settings → Security, every
-// /api/v1/* request requires either a valid session cookie or a matching
-// X-API-Key header. The two paths coexist so programmatic clients keep
-// working while operators get cookie-based UX.
+// Every /api/v1/* request needs either a valid session cookie or a matching
+// X-API-Key header. While no operator account exists only the key works, unless
+// http.external_auth leaves authentication to a reverse proxy (ADR-0034).
 package server
 
 import (
@@ -72,6 +68,10 @@ type Options struct {
 	Linker    *linker.Linker
 	Version   VersionInfo
 	UIHandler http.Handler
+
+	// ExternalAuth declares that a reverse proxy authenticates every request:
+	// the API is then open while no operator account exists.
+	ExternalAuth bool
 
 	// RunsPerMinute and AuthPerMinute control the per-IP rate limits. 0
 	// applies the package default (60 / 30); negative disables. See
@@ -221,7 +221,7 @@ func New(opts Options, eng *Engine) *Server {
 		mux.Handle("/", s.security(opts.UIHandler.ServeHTTP))
 	}
 
-	// Auth is opt-in, so any web page open in the operator's browser could
+	// Behind a proxy (http.external_auth), any web page open in the operator's browser could
 	// otherwise POST a live run to this server.
 	handler := http.NewCrossOriginProtection().Handler(mux)
 

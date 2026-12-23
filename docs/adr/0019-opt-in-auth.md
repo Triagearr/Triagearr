@@ -1,6 +1,6 @@
 # ADR-0019 — Opt-in built-in authentication
 
-**Status:** Accepted (2026-05-21)
+**Status:** Accepted (2026-05-21); the open-by-default part is superseded by [ADR-0034](0034-mandatory-operator-account.md)
 **Supersedes:** the `http.auth: none|apikey` config field introduced for v0.7.0 (rolled back before any tag carried the breaking matrix).
 **Related:** [ADR-0018](0018-m6-frontend-stack.md) (UI surface), the v0.7.0 deployment that surfaced the regression.
 

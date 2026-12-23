@@ -14,8 +14,8 @@ func sampleConn() store.ArrConnection {
 	return store.ArrConnection{
 		Kind: "sonarr", URL: "http://sonarr:8989", PublicURL: "https://sonarr.example.com", APIKey: "k1",
 		Enabled: true, Poll: true, Act: false,
-		TagsExclude: []string{"keep"}, CategoriesOnly: []string{"tv"},
-		TimeoutMS: 30000,
+		TagsExclude: []string{"keep"},
+		TimeoutMS:   30000,
 	}
 }
 
@@ -29,7 +29,6 @@ func TestArrConnections_UpsertAndGet(t *testing.T) {
 	require.Equal(t, "sonarr", saved.Kind)
 	require.Equal(t, "https://sonarr.example.com", saved.PublicURL)
 	require.Equal(t, []string{"keep"}, saved.TagsExclude)
-	require.Equal(t, []string{"tv"}, saved.CategoriesOnly)
 	require.True(t, saved.Enabled)
 	require.False(t, saved.Act)
 

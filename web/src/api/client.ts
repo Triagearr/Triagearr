@@ -10,10 +10,8 @@ export class ApiError extends Error {
 
 /**
  * apiFetch issues a same-origin request, attaching the session cookie via
- * `credentials: 'include'`. Authentication is opt-in (see ADR-0019): when
- * the daemon has no registered user the cookie is unnecessary; once it
- * does, the cookie is set by the login flow and every subsequent request
- * carries it automatically.
+ * `credentials: 'include'`. The login and account creation forms set it
+ * (ADR-0034).
  */
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers ?? {});

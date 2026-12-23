@@ -34,7 +34,7 @@ For every torrent, the scorer reads:
 | `snapshots_raw` (last 30d) | ratio, uploaded, seeders, leechers | velocity, swarm health |
 | `snapshots_daily` (last 365d) | aggregates | long-term trends |
 | `media` (joined via `arr_imports` per ADR-0012) | tags, *arr type, monitor status | exclusion filters |
-| `arr_connections` (ADR-0022) | per-kind tags_exclude (categories_only is not applied yet) | exclusion filters |
+| `arr_connections` (ADR-0022) | per-kind tags_exclude | exclusion filters |
 | `tracker_policies` table (ADR-0026) | min_seed_days, min_ratio, rare_threshold | per-tracker overrides (keyed on tracker_host) |
 | `scoring_defaults` table (ADR-0026) | min_ratio, min_seed_days, rare_threshold | conservative fallback when a tracker has no override |
 | filesystem | torrent age (added_on / completion_on), last_activity_on | core math |

@@ -11,6 +11,7 @@ mode: live
 
 http:
   bind: "127.0.0.1:9494"
+  external_auth: true   # dev only: no account to create, the scripts call the API directly
   cors_origins:
     - "http://localhost:5173"   # vite dev server
 

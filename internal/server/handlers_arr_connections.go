@@ -25,7 +25,6 @@ type arrConnectionDTO struct {
 	Poll           bool     `json:"poll"`
 	Act            bool     `json:"act"`
 	TagsExclude    []string `json:"tags_exclude"`
-	CategoriesOnly []string `json:"categories_only"`
 	TimeoutSeconds int      `json:"timeout_seconds"`
 }
 
@@ -38,7 +37,6 @@ type arrConnectionInput struct {
 	Poll           bool     `json:"poll"`
 	Act            bool     `json:"act"`
 	TagsExclude    []string `json:"tags_exclude"`
-	CategoriesOnly []string `json:"categories_only"`
 	TimeoutSeconds int      `json:"timeout_seconds"`
 }
 
@@ -62,7 +60,7 @@ func arrConnectionToDTO(c store.ArrConnection) arrConnectionDTO {
 	return arrConnectionDTO{
 		ID: c.ID, Kind: c.Kind, URL: c.URL, PublicURL: c.PublicURL, APIKey: c.APIKey,
 		Enabled: c.Enabled, Poll: c.Poll, Act: c.Act,
-		TagsExclude: c.TagsExclude, CategoriesOnly: c.CategoriesOnly,
+		TagsExclude:    c.TagsExclude,
 		TimeoutSeconds: int(c.TimeoutMS / 1000),
 	}
 }
@@ -95,16 +93,15 @@ func arrInputToConnection(kind string, in arrConnectionInput) store.ArrConnectio
 		secs = defaultArrTimeoutSeconds
 	}
 	return store.ArrConnection{
-		Kind:           kind,
-		URL:            strings.TrimRight(in.URL, "/"),
-		PublicURL:      strings.TrimRight(in.PublicURL, "/"),
-		APIKey:         in.APIKey,
-		Enabled:        in.Enabled,
-		Poll:           in.Poll,
-		Act:            in.Act,
-		TagsExclude:    in.TagsExclude,
-		CategoriesOnly: in.CategoriesOnly,
-		TimeoutMS:      int64(secs) * 1000,
+		Kind:        kind,
+		URL:         strings.TrimRight(in.URL, "/"),
+		PublicURL:   strings.TrimRight(in.PublicURL, "/"),
+		APIKey:      in.APIKey,
+		Enabled:     in.Enabled,
+		Poll:        in.Poll,
+		Act:         in.Act,
+		TagsExclude: in.TagsExclude,
+		TimeoutMS:   int64(secs) * 1000,
 	}
 }
 

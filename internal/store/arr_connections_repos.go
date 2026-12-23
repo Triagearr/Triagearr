@@ -11,38 +11,36 @@ import (
 // ArrConnection is one persisted *arr instance (ADR-0022). The kind (e.g.
 // "sonarr") is the sole identity — at most one row per kind is allowed.
 type ArrConnection struct {
-	ID             int64
-	Kind           string
-	URL            string
-	PublicURL      string
-	APIKey         string
-	Enabled        bool
-	Poll           bool
-	Act            bool
-	TagsExclude    []string
-	CategoriesOnly []string
-	TimeoutMS      int64
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID          int64
+	Kind        string
+	URL         string
+	PublicURL   string
+	APIKey      string
+	Enabled     bool
+	Poll        bool
+	Act         bool
+	TagsExclude []string
+	TimeoutMS   int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // arrConnectionRow is the DB-facing view: the two string-list columns are
 // stored as JSON text, so they scan into strings and are converted at the
 // repo boundary.
 type arrConnectionRow struct {
-	ID             int64     `db:"id"`
-	Kind           string    `db:"kind"`
-	URL            string    `db:"url"`
-	PublicURL      string    `db:"public_url"`
-	APIKey         string    `db:"api_key"`
-	Enabled        bool      `db:"enabled"`
-	Poll           bool      `db:"poll"`
-	Act            bool      `db:"act"`
-	TagsExclude    string    `db:"tags_exclude"`
-	CategoriesOnly string    `db:"categories_only"`
-	TimeoutMS      int64     `db:"timeout_ms"`
-	CreatedAt      time.Time `db:"created_at"`
-	UpdatedAt      time.Time `db:"updated_at"`
+	ID          int64     `db:"id"`
+	Kind        string    `db:"kind"`
+	URL         string    `db:"url"`
+	PublicURL   string    `db:"public_url"`
+	APIKey      string    `db:"api_key"`
+	Enabled     bool      `db:"enabled"`
+	Poll        bool      `db:"poll"`
+	Act         bool      `db:"act"`
+	TagsExclude string    `db:"tags_exclude"`
+	TimeoutMS   int64     `db:"timeout_ms"`
+	CreatedAt   time.Time `db:"created_at"`
+	UpdatedAt   time.Time `db:"updated_at"`
 }
 
 func (r arrConnectionRow) toConnection() (ArrConnection, error) {
@@ -50,14 +48,10 @@ func (r arrConnectionRow) toConnection() (ArrConnection, error) {
 	if err != nil {
 		return ArrConnection{}, fmt.Errorf("arr_connection %d: tags_exclude: %w", r.ID, err)
 	}
-	cats, err := decodeStringList(r.CategoriesOnly)
-	if err != nil {
-		return ArrConnection{}, fmt.Errorf("arr_connection %d: categories_only: %w", r.ID, err)
-	}
 	return ArrConnection{
 		ID: r.ID, Kind: r.Kind, URL: r.URL, PublicURL: r.PublicURL, APIKey: r.APIKey,
 		Enabled: r.Enabled, Poll: r.Poll, Act: r.Act,
-		TagsExclude: tags, CategoriesOnly: cats, TimeoutMS: r.TimeoutMS,
+		TagsExclude: tags, TimeoutMS: r.TimeoutMS,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}, nil
 }
@@ -68,7 +62,7 @@ func (s *Store) ListArrConnections(ctx context.Context) ([]ArrConnection, error)
 	var rows []arrConnectionRow
 	if err := s.reader.SelectContext(ctx, &rows, `
 		SELECT id, kind, url, public_url, api_key, enabled, poll, act,
-		       tags_exclude, categories_only, timeout_ms, created_at, updated_at
+		       tags_exclude, timeout_ms, created_at, updated_at
 		FROM arr_connections
 		ORDER BY kind
 	`); err != nil {
@@ -90,7 +84,7 @@ func (s *Store) GetArrConnectionByKind(ctx context.Context, kind string) (ArrCon
 	var r arrConnectionRow
 	err := s.reader.GetContext(ctx, &r, `
 		SELECT id, kind, url, public_url, api_key, enabled, poll, act,
-		       tags_exclude, categories_only, timeout_ms, created_at, updated_at
+		       tags_exclude, timeout_ms, created_at, updated_at
 		FROM arr_connections
 		WHERE kind = ?
 	`, kind)
@@ -113,6 +107,9 @@ func (s *Store) CountArrConnections(ctx context.Context) (int, error) {
 	return n, nil
 }
 
+// The categories_only column is no longer read or written. It stays, with its
+// default, so that an older release can still open the database.
+
 // UpsertArrConnection inserts or replaces the connection for c.Kind. The UNIQUE(kind)
 // constraint is satisfied by INSERT OR REPLACE; created_at is preserved on update
 // via the ON CONFLICT clause.
@@ -121,16 +118,12 @@ func (s *Store) UpsertArrConnection(ctx context.Context, c ArrConnection) (ArrCo
 	if err != nil {
 		return ArrConnection{}, err
 	}
-	cats, err := encodeStringList(c.CategoriesOnly)
-	if err != nil {
-		return ArrConnection{}, err
-	}
 	now := ts(time.Now().UTC())
 	_, err = s.writer.ExecContext(ctx, `
 		INSERT INTO arr_connections(kind, url, public_url, api_key, enabled, poll, act,
-		                            tags_exclude, categories_only, timeout_ms,
+		                            tags_exclude, timeout_ms,
 		                            created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(kind) DO UPDATE SET
 			url             = excluded.url,
 			public_url      = excluded.public_url,
@@ -139,11 +132,10 @@ func (s *Store) UpsertArrConnection(ctx context.Context, c ArrConnection) (ArrCo
 			poll            = excluded.poll,
 			act             = excluded.act,
 			tags_exclude    = excluded.tags_exclude,
-			categories_only = excluded.categories_only,
 			timeout_ms      = excluded.timeout_ms,
 			updated_at      = excluded.updated_at
 	`, c.Kind, c.URL, c.PublicURL, c.APIKey, c.Enabled, c.Poll, c.Act,
-		tags, cats, c.TimeoutMS, now, now)
+		tags, c.TimeoutMS, now, now)
 	if err != nil {
 		return ArrConnection{}, fmt.Errorf("upserting arr_connection %s: %w", c.Kind, err)
 	}
@@ -180,9 +172,9 @@ func (s *Store) SeedArrConnections(ctx context.Context, conns []ArrConnection) e
 	defer func() { _ = tx.Rollback() }()
 	stmt, err := tx.PreparexContext(ctx, `
 		INSERT INTO arr_connections(kind, url, public_url, api_key, enabled, poll, act,
-		                            tags_exclude, categories_only, timeout_ms,
+		                            tags_exclude, timeout_ms,
 		                            created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`)
 	if err != nil {
 		return fmt.Errorf("prepare arr_connections seed insert: %w", err)
@@ -194,12 +186,8 @@ func (s *Store) SeedArrConnections(ctx context.Context, conns []ArrConnection) e
 		if err != nil {
 			return err
 		}
-		cats, err := encodeStringList(c.CategoriesOnly)
-		if err != nil {
-			return err
-		}
 		if _, err := stmt.ExecContext(ctx, c.Kind, c.URL, c.PublicURL, c.APIKey,
-			c.Enabled, c.Poll, c.Act, tags, cats, c.TimeoutMS, now, now); err != nil {
+			c.Enabled, c.Poll, c.Act, tags, c.TimeoutMS, now, now); err != nil {
 			return fmt.Errorf("seeding arr_connection %s: %w", c.Kind, err)
 		}
 	}

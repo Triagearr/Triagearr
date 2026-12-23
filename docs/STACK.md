@@ -58,7 +58,7 @@ This document captures every dependency Triagearr commits to, the version pin, a
 
 | | Choice | Version | Why |
 |---|---|---|---|
-| Password hashing | `golang.org/x/crypto/bcrypt` | **v0.52.0** | Built-in opt-in auth (ADR-0019) — bcrypt cost 10 for `auth_users` |
+| Password hashing | `golang.org/x/crypto/bcrypt` | **v0.52.0** | Operator account (ADR-0019, ADR-0034) — bcrypt cost 10 for `auth_users` |
 | Rate limiting | `golang.org/x/time/rate` | **v0.15.0** | Token-bucket limiter on `POST /api/v1/runs` (60/min by default) and auth-mutating endpoints (30/min), per IP |
 | Disk stats | `golang.org/x/sys/unix` | **v0.45.0** | `Statfs_t` for the disk poller |
 | TTY / password prompt | `golang.org/x/term` | **v0.43.0** | Non-echo password entry in the CLI |

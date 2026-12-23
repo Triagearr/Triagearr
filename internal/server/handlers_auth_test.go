@@ -30,9 +30,9 @@ func doJSON(t *testing.T, h http.Handler, method, path string, body any, headers
 	return w
 }
 
-func TestSessionStatus_OpenByDefault(t *testing.T) {
+func TestSessionStatus_SetupRequiredByDefault(t *testing.T) {
 	cfg := &config.Config{HTTP: config.HTTPConfig{Bind: "127.0.0.1:9494"}}
-	h := buildSrvM6(t, cfg)
+	h := buildSrvAuth(t, cfg, false)
 
 	w := doJSON(t, h, http.MethodGet, "/api/v1/session", nil, nil)
 	require.Equal(t, http.StatusOK, w.Code)
@@ -40,11 +40,62 @@ func TestSessionStatus_OpenByDefault(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &st))
 	require.Equal(t, false, st["auth_enabled"])
 	require.Equal(t, false, st["authenticated"])
+	require.Equal(t, true, st["setup_required"])
+	require.Equal(t, false, st["external_auth"])
+}
+
+func TestAuth_ClosedUntilAccountExists(t *testing.T) {
+	h := buildSrvAuth(t, &config.Config{}, false)
+	for _, c := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/summary"},
+		{http.MethodGet, "/api/v1/config"},
+		{http.MethodPut, "/api/v1/settings"},
+		{http.MethodPost, "/api/v1/runs"},
+	} {
+		w := doJSON(t, h, c.method, c.path, map[string]string{}, nil)
+		require.Equal(t, http.StatusUnauthorized, w.Code, c.path)
+		require.Contains(t, w.Body.String(), "setup required")
+	}
+	// The key proves access to the data dir: scripts work before the first login.
+	w := doJSON(t, h, http.MethodGet, "/api/v1/summary", nil, map[string]string{"X-API-Key": testAPIKey})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Equal(t, http.StatusOK, doJSON(t, h, http.MethodGet, "/healthz", nil, nil).Code)
+}
+
+func TestAuth_ExternalAuth(t *testing.T) {
+	h := buildSrvAuth(t, &config.Config{}, true)
+	require.Equal(t, http.StatusOK, doJSON(t, h, http.MethodGet, "/api/v1/summary", nil, nil).Code)
+
+	var st map[string]any
+	require.NoError(t, json.Unmarshal(doJSON(t, h, http.MethodGet, "/api/v1/session", nil, nil).Body.Bytes(), &st))
+	require.Equal(t, false, st["setup_required"])
+	require.Equal(t, true, st["external_auth"])
+
+	// An account can still be added on top of the proxy; it is then enforced.
+	w := doJSON(t, h, http.MethodPost, "/api/v1/auth/enable", map[string]string{"username": "admin"}, nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Equal(t, http.StatusUnauthorized, doJSON(t, h, http.MethodGet, "/api/v1/summary", nil, nil).Code)
+}
+
+func TestAuthDisable_RefusedWhenAccountRequired(t *testing.T) {
+	h := buildSrvAuth(t, &config.Config{}, false)
+	enable := doJSON(t, h, http.MethodPost, "/api/v1/auth/enable",
+		map[string]string{"username": "admin", "password": "supersecret123"}, nil)
+	require.Equal(t, http.StatusOK, enable.Code)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/auth/disable",
+		bytes.NewBufferString(`{"password":"supersecret123"}`))
+	for _, c := range enable.Result().Cookies() {
+		req.AddCookie(c)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	require.Equal(t, http.StatusUnauthorized, doJSON(t, h, http.MethodGet, "/api/v1/summary", nil, nil).Code)
 }
 
 func TestAuthEnable_AutoGeneratesPassword(t *testing.T) {
 	cfg := &config.Config{HTTP: config.HTTPConfig{Bind: "127.0.0.1:9494"}}
-	h := buildSrvM6(t, cfg)
+	h := buildSrvAuth(t, cfg, false)
 
 	w := doJSON(t, h, http.MethodPost, "/api/v1/auth/enable",
 		map[string]string{"username": "admin"}, nil)
@@ -65,7 +116,7 @@ func TestAuthEnable_AutoGeneratesPassword(t *testing.T) {
 
 func TestAuthEnable_RejectedWhenAlreadyEnabled(t *testing.T) {
 	cfg := &config.Config{HTTP: config.HTTPConfig{Bind: "127.0.0.1:9494"}}
-	h := buildSrvM6(t, cfg)
+	h := buildSrvAuth(t, cfg, false)
 
 	w1 := doJSON(t, h, http.MethodPost, "/api/v1/auth/enable",
 		map[string]string{"username": "admin"}, nil)
@@ -78,7 +129,7 @@ func TestAuthEnable_RejectedWhenAlreadyEnabled(t *testing.T) {
 
 func TestSessionLogin_HappyPath(t *testing.T) {
 	cfg := &config.Config{HTTP: config.HTTPConfig{Bind: "127.0.0.1:9494"}}
-	h := buildSrvM6(t, cfg)
+	h := buildSrvAuth(t, cfg, false)
 
 	// Enable auth with explicit password.
 	enable := doJSON(t, h, http.MethodPost, "/api/v1/auth/enable",
@@ -99,7 +150,7 @@ func TestSessionLogin_HappyPath(t *testing.T) {
 
 func TestAuth_CookieGatesAPI(t *testing.T) {
 	cfg := &config.Config{HTTP: config.HTTPConfig{Bind: "127.0.0.1:9494"}}
-	h := buildSrvM6(t, cfg)
+	h := buildSrvAuth(t, cfg, false)
 
 	enable := doJSON(t, h, http.MethodPost, "/api/v1/auth/enable",
 		map[string]string{"username": "admin", "password": "supersecret123"}, nil)
@@ -123,7 +174,7 @@ func TestAuth_CookieGatesAPI(t *testing.T) {
 
 func TestAuth_APIKeyAlsoGates(t *testing.T) {
 	cfg := &config.Config{HTTP: config.HTTPConfig{Bind: "127.0.0.1:9494"}}
-	h := buildSrvM6(t, cfg)
+	h := buildSrvAuth(t, cfg, false)
 
 	_ = doJSON(t, h, http.MethodPost, "/api/v1/auth/enable",
 		map[string]string{"username": "admin", "password": "supersecret123"}, nil)
@@ -141,7 +192,7 @@ func TestAuth_APIKeyAlsoGates(t *testing.T) {
 
 func TestSessionLogout_RevokesCookie(t *testing.T) {
 	cfg := &config.Config{HTTP: config.HTTPConfig{Bind: "127.0.0.1:9494"}}
-	h := buildSrvM6(t, cfg)
+	h := buildSrvAuth(t, cfg, false)
 
 	enable := doJSON(t, h, http.MethodPost, "/api/v1/auth/enable",
 		map[string]string{"username": "admin", "password": "supersecret123"}, nil)
@@ -168,7 +219,7 @@ func TestSessionLogout_RevokesCookie(t *testing.T) {
 
 func TestAuthDisable_RequiresPasswordAndSession(t *testing.T) {
 	cfg := &config.Config{HTTP: config.HTTPConfig{Bind: "127.0.0.1:9494"}}
-	h := buildSrvM6(t, cfg)
+	h := buildSrvAuth(t, cfg, true)
 
 	enable := doJSON(t, h, http.MethodPost, "/api/v1/auth/enable",
 		map[string]string{"username": "admin", "password": "supersecret123"}, nil)
@@ -209,7 +260,7 @@ func TestAuthDisable_RequiresPasswordAndSession(t *testing.T) {
 
 func TestAuthChangePassword_RotatesAndRejectsOld(t *testing.T) {
 	cfg := &config.Config{HTTP: config.HTTPConfig{Bind: "127.0.0.1:9494"}}
-	h := buildSrvM6(t, cfg)
+	h := buildSrvAuth(t, cfg, false)
 
 	enable := doJSON(t, h, http.MethodPost, "/api/v1/auth/enable",
 		map[string]string{"username": "admin", "password": "supersecret123"}, nil)
@@ -256,7 +307,7 @@ func TestAuthChangePassword_RotatesAndRejectsOld(t *testing.T) {
 
 func TestAuthRateLimit_Sessions(t *testing.T) {
 	cfg := &config.Config{HTTP: config.HTTPConfig{Bind: "127.0.0.1:9494"}}
-	h := buildSrvM6(t, cfg)
+	h := buildSrvAuth(t, cfg, false)
 
 	// Enable from a different IP so the auth-rate bucket for the test IP starts full.
 	enable := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/auth/enable",

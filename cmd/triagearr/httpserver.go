@@ -28,6 +28,17 @@ func newHTTPServer(cfg *config.Config, s *store.Store, eng *server.Engine, cfgPa
 		slog.Warn("api_key generated — read it from the file to access the API",
 			"path", keyPath)
 	}
+	hasAccount, err := s.HasAuthUser(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("checking the operator account: %w", err)
+	}
+	switch {
+	case hasAccount:
+	case cfg.HTTP.ExternalAuth:
+		slog.Warn("http.external_auth is on: the API is open to anyone who can reach this port without going through the proxy")
+	default:
+		slog.Warn("no operator account yet — open the dashboard to create it; until then the API only accepts the X-API-Key header")
+	}
 	reload := func(reqCtx context.Context) error {
 		req := reloadRequest{done: make(chan error, 1)}
 		select {
@@ -45,6 +56,7 @@ func newHTTPServer(cfg *config.Config, s *store.Store, eng *server.Engine, cfgPa
 	return server.New(server.Options{
 		Bind:          cfg.HTTP.Bind,
 		APIKey:        apiKey,
+		ExternalAuth:  cfg.HTTP.ExternalAuth,
 		RunsPerMinute: cfg.HTTP.RateLimits.RunsPerMinute,
 		AuthPerMinute: cfg.HTTP.RateLimits.AuthPerMinute,
 		Store:         s,

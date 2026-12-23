@@ -174,15 +174,15 @@ type ScoringWeights struct {
 // boot and persisted with 0600 perms. Setting `bind: ""` disables the API
 // entirely.
 //
-// Authentication is opt-in via the dashboard (ADR-0019): when no user is
-// registered the API is open and the operator relies on whatever upstream
-// protection they configure (TinyAuth/Authelia/private network). When the
-// operator enables auth via Settings, the middleware starts requiring a
-// session cookie OR an X-API-Key on every /api/v1/* request.
+// An operator account, created from the dashboard, is required (ADR-0034):
+// until it exists the API only accepts the X-API-Key header.
 type HTTPConfig struct {
-	Bind        string           `koanf:"bind"`
-	CORSOrigins []string         `koanf:"cors_origins"`
-	RateLimits  RateLimitsConfig `koanf:"rate_limits"`
+	Bind        string   `koanf:"bind"`
+	CORSOrigins []string `koanf:"cors_origins"`
+	// ExternalAuth declares that a reverse proxy authenticates every request,
+	// /api/* included: the API is then open without an operator account.
+	ExternalAuth bool             `koanf:"external_auth"`
+	RateLimits   RateLimitsConfig `koanf:"rate_limits"`
 }
 
 // RateLimitsConfig caps the request rate on sensitive endpoints, per-IP,
@@ -247,15 +247,14 @@ func (c *ArrsConfig) SetByKind(kind string, inst ArrInstanceConfig) bool {
 // ArrInstanceConfig captures one arrs.<type> block. The type key in the YAML
 // is the identity — there is no separate name field.
 type ArrInstanceConfig struct {
-	Enabled        bool          `koanf:"enabled"`
-	URL            string        `koanf:"url"`
-	PublicURL      string        `koanf:"public_url"`
-	APIKey         string        `koanf:"api_key"`
-	Poll           bool          `koanf:"poll"`
-	Act            bool          `koanf:"act"`
-	TagsExclude    []string      `koanf:"tags_exclude"`
-	CategoriesOnly []string      `koanf:"categories_only"`
-	Timeout        time.Duration `koanf:"timeout"`
+	Enabled     bool          `koanf:"enabled"`
+	URL         string        `koanf:"url"`
+	PublicURL   string        `koanf:"public_url"`
+	APIKey      string        `koanf:"api_key"`
+	Poll        bool          `koanf:"poll"`
+	Act         bool          `koanf:"act"`
+	TagsExclude []string      `koanf:"tags_exclude"`
+	Timeout     time.Duration `koanf:"timeout"`
 }
 
 // TorrentClientsConfig holds the configured torrent client instance per kind.

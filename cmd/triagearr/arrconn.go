@@ -50,29 +50,27 @@ func arrsConfigFromConnections(conns []store.ArrConnection) config.ArrsConfig {
 
 func arrInstanceToConnection(kind string, in config.ArrInstanceConfig) store.ArrConnection {
 	return store.ArrConnection{
-		Kind:           kind,
-		URL:            in.URL,
-		PublicURL:      in.PublicURL,
-		APIKey:         in.APIKey,
-		Enabled:        in.Enabled,
-		Poll:           in.Poll,
-		Act:            in.Act,
-		TagsExclude:    in.TagsExclude,
-		CategoriesOnly: in.CategoriesOnly,
-		TimeoutMS:      in.Timeout.Milliseconds(),
+		Kind:        kind,
+		URL:         in.URL,
+		PublicURL:   in.PublicURL,
+		APIKey:      in.APIKey,
+		Enabled:     in.Enabled,
+		Poll:        in.Poll,
+		Act:         in.Act,
+		TagsExclude: in.TagsExclude,
+		TimeoutMS:   in.Timeout.Milliseconds(),
 	}
 }
 
 func arrConnectionToInstance(c store.ArrConnection) config.ArrInstanceConfig {
 	return config.ArrInstanceConfig{
-		Enabled:        c.Enabled,
-		URL:            c.URL,
-		PublicURL:      c.PublicURL,
-		APIKey:         c.APIKey,
-		Poll:           c.Poll,
-		Act:            c.Act,
-		TagsExclude:    c.TagsExclude,
-		CategoriesOnly: c.CategoriesOnly,
-		Timeout:        time.Duration(c.TimeoutMS) * time.Millisecond,
+		Enabled:     c.Enabled,
+		URL:         c.URL,
+		PublicURL:   c.PublicURL,
+		APIKey:      c.APIKey,
+		Poll:        c.Poll,
+		Act:         c.Act,
+		TagsExclude: c.TagsExclude,
+		Timeout:     time.Duration(c.TimeoutMS) * time.Millisecond,
 	}
 }

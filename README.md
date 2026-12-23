@@ -84,7 +84,7 @@ docker run -d \
 
 `config/` must be writable by the `--user` you pick. Until 1.0.0 is out, use `:rc` (or a pinned `1.0.0-rcN`): `:latest` is still the older 0.8.1.
 
-> ⚠️ **The API is open until you enable auth**, and it can start live runs that delete media. The command above publishes it on loopback only. Before exposing it further, enable a username/password in Settings → Security, or put the whole host, `/api/*` included, behind an authenticating reverse proxy.
+> **Open the dashboard right after the first start and create the operator account.** Until then the API answers nothing without the key in `/config/api_key`, but whoever opens the page first creates the account. Behind a reverse proxy that already authenticates every request, set `http.external_auth: true` instead: see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#behind-traefik-and-a-forward-auth-proxy).
 
 > ⚠️ **Mount it like the rest of your stack.** Triagearr requires the [TRaSH-guides shared-mount layout](https://trash-guides.info/File-and-Folder-Structure/How-to-set-up/Docker/): the shared data root mounted at the **same container path** — and the container run as the **same PUID** — as your torrent client and your *arrs. `/data` and `1000:1000` above are placeholders for *your* stack's values. A mismatched layout is detected and **refused at boot** ([ADR-0023](docs/adr/0023-trash-shared-mount-convention.md)).
 
@@ -100,7 +100,7 @@ A React + Tailwind dashboard ships embedded in the binary at `http://127.0.0.1:9
 - One-click dry-run; live runs gated behind a typed-name confirmation modal.
 - Effective configuration view with secrets redacted.
 
-Auth is **opt-in built-in** ([ADR-0019](docs/adr/0019-opt-in-auth.md)): out of the box the UI and API are open (meant for loopback, or behind TinyAuth/Authelia/Caddy covering `/api/*` too). Enable a username/password from Settings → Security and every request then needs a session cookie or an `X-API-Key` header (the key is auto-generated to `/config/api_key` on first boot, Sonarr-style). See also [ADR-0018](docs/adr/0018-m6-frontend-stack.md) for the frontend stack.
+An **operator account** is created on the first visit ([ADR-0034](docs/adr/0034-mandatory-operator-account.md)). Every request then needs a session cookie or an `X-API-Key` header (the key is auto-generated to `/config/api_key` on first boot, Sonarr-style). If TinyAuth, Authelia or Caddy already authenticates the whole host, `/api/*` included, `http.external_auth: true` does without the account. See also [ADR-0018](docs/adr/0018-m6-frontend-stack.md) for the frontend stack.
 
 ## Documentation
 

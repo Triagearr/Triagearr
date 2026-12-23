@@ -17,8 +17,10 @@ mode: dry-run
 # -----------------------------------------------------------------------------
 http:
   # ":9494" is needed in a container; outside one, prefer 127.0.0.1:9494 (the
-  # default when unset). The API is open until auth is enabled in Settings →
-  # Security: publish the port on loopback or behind an authenticating proxy.
+  # default when unset). The dashboard asks for an operator account on the
+  # first visit. If a reverse proxy already authenticates every request, /api/*
+  # included, uncomment external_auth to do without it.
+  # external_auth: true
   bind: ":9494"
   # The API key is NOT configured here. It lives in `${data_dir}/api_key` and
   # is auto-generated (Sonarr-style) on first boot with 0600 perms. Read it
@@ -57,7 +59,6 @@ arrs:
     poll: true             # read state from this instance
     act: false             # ❗ leave false until you've validated dry-run output
     tags_exclude: [triagearr-keep]
-    categories_only: []    # not applied yet
 
   radarr:
     enabled: true

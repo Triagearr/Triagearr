@@ -36,7 +36,7 @@ func authCommand(configFlag cli.Flag) *cli.Command {
 		Commands: []*cli.Command{
 			{
 				Name:  "disable",
-				Usage: "remove the operator account, returning the dashboard to open mode",
+				Usage: "remove the operator account; the dashboard then asks for a new one (or is open, under http.external_auth)",
 				Flags: []cli.Flag{
 					configFlag,
 					&cli.BoolFlag{Name: "yes", Aliases: []string{"y"}, Usage: "skip the confirmation prompt"},
@@ -45,7 +45,7 @@ func authCommand(configFlag cli.Flag) *cli.Command {
 			},
 			{
 				Name:  "set-password",
-				Usage: "set a new password for the operator account, keeping auth enabled",
+				Usage: "set a new password for the operator account",
 				Flags: []cli.Flag{
 					configFlag,
 					&cli.StringFlag{Name: "user", Usage: "account to target (defaults to the sole account)"},
@@ -72,7 +72,7 @@ func authDisableAction(ctx context.Context, cmd *cli.Command) error {
 	confirmed := cmd.Bool("yes")
 	if !confirmed {
 		confirmed, err = confirm(os.Stdin, os.Stdout,
-			"This removes the operator account and disables authentication — the dashboard becomes open. Continue?")
+			"This removes the operator account. Whoever opens the dashboard next can create a new one. Continue?")
 		if err != nil {
 			return err
 		}
@@ -81,21 +81,21 @@ func authDisableAction(ctx context.Context, cmd *cli.Command) error {
 }
 
 // runAuthDisable clears the operator account when confirmed. Idempotent: a
-// store already in open mode reports zero accounts removed.
+// store without an account reports it.
 func runAuthDisable(ctx context.Context, st authStore, out io.Writer, confirmed bool) error {
 	if !confirmed {
-		_, _ = fmt.Fprintln(out, "aborted; authentication left unchanged")
+		_, _ = fmt.Fprintln(out, "aborted; account left unchanged")
 		return nil
 	}
 	n, err := st.ClearAuthUsers(ctx)
 	if err != nil {
-		return fmt.Errorf("disabling auth: %w", err)
+		return fmt.Errorf("removing the account: %w", err)
 	}
 	if n == 0 {
-		_, _ = fmt.Fprintln(out, "authentication was already disabled (open mode)")
+		_, _ = fmt.Fprintln(out, "there was no operator account")
 		return nil
 	}
-	_, _ = fmt.Fprintf(out, "authentication disabled — %d account(s) removed, dashboard is now in open mode\n", n)
+	_, _ = fmt.Fprintf(out, "%d account(s) removed — open the dashboard now to create a new one\n", n)
 	return nil
 }
 
@@ -144,7 +144,7 @@ func runAuthSetPassword(ctx context.Context, st authStore, out io.Writer, userna
 	} else {
 		user, err = st.GetSoleAuthUser(ctx)
 		if errors.Is(err, sql.ErrNoRows) {
-			return errors.New("authentication is not enabled; nothing to reset (enable it from the dashboard first)")
+			return errors.New("there is no operator account yet (create it from the dashboard)")
 		}
 	}
 	if err != nil {

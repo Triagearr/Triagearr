@@ -41,6 +41,7 @@ Even in `live` mode, each *arr instance must have `act: true` for that *arr to b
 ```yaml
 http:
   bind: "127.0.0.1:9494"    # listen address; "" disables the HTTP API entirely
+  external_auth: false      # true = a reverse proxy authenticates every request, no account needed
   cors_origins: []          # for dev / standalone UI hosts (default: none)
   rate_limits:
     runs_per_minute: 1      # POST /api/v1/runs, per IP
@@ -49,9 +50,14 @@ http:
 
 There is **no `api_key` key here.** The API key is auto-generated (Sonarr-style)
 to `${data_dir}/api_key` with `0600` perms on first boot — read it from that file.
-Authentication itself is opt-in and managed at runtime (ADR-0019): until a user is
-created from Settings → Security the API is open; once enabled, requests need a
-session cookie or the `X-API-Key` header. See [docs/ARCHITECTURE.md](ARCHITECTURE.md#http-api).
+The dashboard asks for an operator account on the first visit (ADR-0034). Requests
+need a session cookie or the `X-API-Key` header; until the account exists, only the
+key works.
+
+`external_auth: true` opens the API without an account. Set it only when a reverse
+proxy authenticates every request, `/api/*` included, and nothing else can reach the
+port. It can only be changed in this file, and needs a restart. An account can still
+be added on top from Settings → Security; it is then enforced. See [docs/ARCHITECTURE.md](ARCHITECTURE.md#http-api).
 
 ### Lockout recovery
 
@@ -60,12 +66,13 @@ locks you out of the dashboard. Recover from the host with the CLI (it acts on t
 configured SQLite store directly — holding the data dir is the trust boundary):
 
 ```bash
-# Set a new password, keeping auth enabled. Omit --password to auto-generate one
+# Set a new password, keeping the account. Omit --password to auto-generate one
 # (printed once); use --stdin for a masked interactive prompt.
 triagearr auth set-password -c /config/config.yml
 triagearr auth set-password -c /config/config.yml --stdin
 
-# Or drop auth entirely, returning the dashboard to open mode.
+# Or remove the account: the next visitor of the dashboard creates a new one, so do
+# it right away (with http.external_auth, the dashboard is open instead).
 triagearr auth disable -c /config/config.yml --yes
 ```
 
@@ -103,7 +110,6 @@ arrs:
     poll: true                       # read state from this instance
     act: false                       # ❗ destructive opt-in, per kind
     tags_exclude: [triagearr-keep]   # *arr tags that protect media
-    categories_only: []              # not applied yet
 
   radarr:
     enabled: true
@@ -131,7 +137,6 @@ arrs:
 | `poll` | bool | `true` | Read-only access. |
 | `act` | bool | `false` | Permission to delete media via this instance. |
 | `tags_exclude` | []string | `[]` | Media tagged with any of these is never deleted. |
-| `categories_only` | []string | `[]` | **Not applied yet**: accepted and ignored. To protect a category, use `category_exclude` on the torrent client. |
 | `timeout` | duration | `30s` | HTTP timeout per call. |
 
 ## `torrent_clients` — one instance per kind (ADR-0025)

@@ -39,15 +39,14 @@ type KindMeta = {
   logo: string;
   stub: boolean;
   urlPlaceholder: string;
-  categoryHint: string;
 };
 
 const KINDS: KindMeta[] = [
-  { value: "sonarr",      label: "Sonarr",      logo: "/logos/sonarr.svg",   stub: false, urlPlaceholder: "http://sonarr:8989",   categoryHint: "tv-sonarr" },
-  { value: "radarr",      label: "Radarr",      logo: "/logos/radarr.svg",   stub: false, urlPlaceholder: "http://radarr:7878",   categoryHint: "radarr" },
-  { value: "lidarr",      label: "Lidarr",      logo: "/logos/lidarr.svg",   stub: true,  urlPlaceholder: "http://lidarr:8686",   categoryHint: "lidarr" },
-  { value: "whisparr_v2", label: "Whisparr v2", logo: "/logos/whisparr.svg", stub: false, urlPlaceholder: "http://whisparr:6969", categoryHint: "whisparr" },
-  { value: "whisparr_v3", label: "Whisparr v3", logo: "/logos/whisparr.svg", stub: false, urlPlaceholder: "http://whisparr:6969", categoryHint: "whisparr" },
+  { value: "sonarr",      label: "Sonarr",      logo: "/logos/sonarr.svg",   stub: false, urlPlaceholder: "http://sonarr:8989" },
+  { value: "radarr",      label: "Radarr",      logo: "/logos/radarr.svg",   stub: false, urlPlaceholder: "http://radarr:7878" },
+  { value: "lidarr",      label: "Lidarr",      logo: "/logos/lidarr.svg",   stub: true,  urlPlaceholder: "http://lidarr:8686" },
+  { value: "whisparr_v2", label: "Whisparr v2", logo: "/logos/whisparr.svg", stub: false, urlPlaceholder: "http://whisparr:6969" },
+  { value: "whisparr_v3", label: "Whisparr v3", logo: "/logos/whisparr.svg", stub: false, urlPlaceholder: "http://whisparr:6969" },
 ];
 
 // ── Kind tile ──────────────────────────────────────────────────────────────────
@@ -121,11 +120,10 @@ type Form = {
   poll: boolean;
   act: boolean;
   tags_exclude: string;
-  categories_only: string;
   timeout_seconds: number;
 };
 
-const emptyForm = (meta: KindMeta): Form => ({
+const emptyForm = (): Form => ({
   url: "",
   public_url: "",
   api_key: "",
@@ -133,7 +131,6 @@ const emptyForm = (meta: KindMeta): Form => ({
   poll: true,
   act: false,
   tags_exclude: "",
-  categories_only: meta.categoryHint,
   timeout_seconds: 30,
 });
 
@@ -145,7 +142,6 @@ const connectionToForm = (c: ArrConnectionT): Form => ({
   poll: c.poll,
   act: c.act,
   tags_exclude: (c.tags_exclude ?? []).join(", "),
-  categories_only: (c.categories_only ?? []).join(", "),
   timeout_seconds: c.timeout_seconds,
 });
 
@@ -158,7 +154,6 @@ const formToInput = (kind: string, f: Form): ArrConnectionInput => ({
   poll: f.poll,
   act: f.act,
   tags_exclude: splitList(f.tags_exclude),
-  categories_only: splitList(f.categories_only),
   timeout_seconds: f.timeout_seconds,
 });
 
@@ -207,7 +202,7 @@ function ConnectionDrawer({
     kind: meta.value,
     connection,
     dataUpdatedAt,
-    emptyForm: () => emptyForm(meta),
+    emptyForm,
     connectionToForm,
     formToInput,
     formToTest,
@@ -254,10 +249,6 @@ function ConnectionDrawer({
           <FieldRow label={m.settings_field_tags_exclude()} hint={m.settings_field_comma_separated()}>
             <Input value={form.tags_exclude} placeholder="keep, archive"
               onChange={(e) => set("tags_exclude", e.target.value)} />
-          </FieldRow>
-          <FieldRow label={m.settings_field_categories()} hint={m.settings_field_categories_hint()}>
-            <Input value={form.categories_only} placeholder={meta.categoryHint}
-              onChange={(e) => set("categories_only", e.target.value)} />
           </FieldRow>
           <FieldRow label={m.settings_field_flags()}>
             <div className="flex flex-wrap gap-4">

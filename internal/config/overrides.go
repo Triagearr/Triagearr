@@ -48,7 +48,12 @@ func LoadWithOverrides(path string, overrides []Override) (*Config, error) {
 	}
 
 	if k.Exists("http.auth") {
-		slog.Warn("http.auth is obsolete and will be ignored — authentication is now opt-in via the dashboard (ADR-0019); remove the field from your config to silence this warning")
+		slog.Warn("http.auth is obsolete and will be ignored — the dashboard asks for an operator account, or set http.external_auth behind an authenticating proxy (ADR-0034); remove the field from your config to silence this warning")
+	}
+	for _, kind := range k.MapKeys("arrs") {
+		if key := "arrs." + kind + ".categories_only"; k.Exists(key) {
+			slog.Warn("setting removed, it never had any effect — to protect a qBittorrent category, use category_exclude on the torrent client", "key", key)
+		}
 	}
 
 	if err := applyOverrides(k, overrides); err != nil {

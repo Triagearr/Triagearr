@@ -9,7 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Deployment guide: no longer recommends letting `/api/*` through the forward-auth proxy, which left the API open when built-in auth is off. If you followed it, remove the bypass or enable auth in Settings → Security.
+- **An operator account is now required.** The dashboard asks you to create it on the first visit; until then the API answers 401 to anything but the `X-API-Key`. **After upgrading without an account:** create one, and add the key to scripts that call the API. If a reverse proxy already authenticates every request, `/api/*` included, set `http.external_auth: true` in `config.yml` to keep the previous behaviour ([ADR-0034](docs/adr/0034-mandatory-operator-account.md)).
+- The account can no longer be removed from the dashboard, except with `http.external_auth`.
+- Deployment guide: no longer recommends letting `/api/*` through the forward-auth proxy, which left the API open without an account. If you followed it, remove the bypass.
 - Quick start and compose examples publish the port on loopback only.
 
 ### Changed
@@ -17,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Polling a library that has not changed writes almost nothing to disk any more: files are stored again only when they change (from 6.1 MiB per files poll and 5 MiB per *arr poll to 0 and 56 KiB, for 1,000 torrents of 10 files). `inspect media` shows when a file last changed.
 - Web, keyboard and screen readers: table rows, sort headers and the disk thresholds work from the keyboard, dialogs keep the focus and close with Escape, form fields are tied to their labels, reduced motion is respected, and the advertised `/` shortcut exists.
 - Web: the torrents page loads its chart library only when a torrent is opened (its own script goes from 413 to 30 kB, 117 to 9 kB gzipped).
+
+### Removed
+
+- `arrs.*.categories_only`, which was accepted but never applied. A config file that still has it loads with a warning; the connections API rejects it. To protect a qBittorrent category, use `category_exclude` on the torrent client.
 
 ### Fixed
 
@@ -30,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Protecting a torrent during a scoring pass could be undone until the next pass.
 - Cross-seeded torrents whose library file had since been upgraded were elected, then refused, on every run.
 - `config.example.yml` starts as is: Telegram variables are optional, the API listens where a container can publish it, and the `triggers` block, which nothing read, is gone.
-- Documentation says which settings are accepted but do nothing yet (`categories_only`, `maintainerr`), and warns that an *arr recycle bin on the same filesystem keeps the space occupied.
+- Documentation says which settings are accepted but do nothing yet (`maintainerr`), and warns that an *arr recycle bin on the same filesystem keeps the space occupied.
 - Documentation matches the code again: quick start, image tags, notification providers, contributor setup, and no more promise of an automatic database backup before a migration (there is none).
 
 ## [1.0.0-rc7] - 2026-12-23

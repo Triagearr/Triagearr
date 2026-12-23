@@ -64,7 +64,7 @@ func TestRunAuthSetPassword_NoAccount(t *testing.T) {
 	s := newAuthTestStore(t)
 	var out bytes.Buffer
 	err := runAuthSetPassword(context.Background(), s, &out, "", "")
-	require.ErrorContains(t, err, "not enabled")
+	require.ErrorContains(t, err, "no operator account")
 }
 
 func TestRunAuthSetPassword_UnknownUser(t *testing.T) {
@@ -124,7 +124,7 @@ func TestRunAuthDisable(t *testing.T) {
 		s := newAuthTestStore(t)
 		var out bytes.Buffer
 		require.NoError(t, runAuthDisable(ctx, s, &out, true))
-		require.Contains(t, out.String(), "already disabled")
+		require.Contains(t, out.String(), "no operator account")
 	})
 }
 

@@ -17,15 +17,23 @@ import (
 
 func buildSrvM6(t *testing.T, cfg *config.Config) http.Handler {
 	t.Helper()
+	return buildSrvAuth(t, cfg, true)
+}
+
+func buildSrvAuth(t *testing.T, cfg *config.Config, external bool) http.Handler {
+	t.Helper()
 	s := testStore(t)
 	seed(t, s)
 	vol := decider.Volume{
 		Name: "data", Path: "/data", TargetFreePercent: 20,
 	}
 	srv := server.New(server.Options{
-		Bind:    "127.0.0.1:0",
-		APIKey:  testAPIKey,
-		Store:   s,
+		Bind:   "127.0.0.1:0",
+		APIKey: testAPIKey,
+		Store:  s,
+
+		ExternalAuth: external,
+
 		Version: server.VersionInfo{Version: "test", Commit: "abc", Date: "2026-05-21"},
 		// Tight rate limits keep these tests fast and deterministic — they
 		// assert the limiter engages, not specific homelab thresholds.

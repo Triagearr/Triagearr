@@ -31,7 +31,7 @@ func testStore(t *testing.T) *store.Store {
 }
 
 // seedAuthUser registers a dummy auth user so the server's auth middleware
-// switches from open-mode to "cookie OR X-API-Key required". Used by tests
+// switches from open (external_auth) to "cookie OR X-API-Key required". Used by tests
 // that exercise rejection paths.
 func seedAuthUser(t *testing.T, s *store.Store) {
 	t.Helper()
@@ -72,9 +72,11 @@ func buildSrvWithDaemonLive(t *testing.T, apiKey string, daemonLive bool) (*serv
 		Name: "data", Path: "/data", TargetFreePercent: 20,
 	}
 	srv := server.New(server.Options{
-		Bind:   "127.0.0.1:0",
-		APIKey: apiKey,
-		Store:  s,
+		Bind: "127.0.0.1:0",
+		// No account to create in tests about the endpoints themselves.
+		ExternalAuth: true,
+		APIKey:       apiKey,
+		Store:        s,
 	}, &server.Engine{
 		Decider:    decider.New(s),
 		Volume:     func() decider.Volume { return vol },
@@ -198,7 +200,7 @@ func TestPostRun_LiveBody_DaemonDryRun_ForcedDryRun(t *testing.T) {
 	require.Equal(t, "dry-run", body["mode"])
 }
 
-// Auth is opt-in: a page on another site must not be able to start a run.
+// Whatever the auth mode, a page on another site must not be able to start a run.
 func TestCrossOriginWritesRejected(t *testing.T) {
 	_, _, h := buildSrv(t, "")
 	post := func(headers map[string]string) int {

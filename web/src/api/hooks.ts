@@ -428,7 +428,6 @@ export type ArrConnectionInput = {
   poll: boolean;
   act: boolean;
   tags_exclude: string[];
-  categories_only: string[];
   timeout_seconds: number;
 };
 
