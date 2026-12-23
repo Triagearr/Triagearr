@@ -77,6 +77,7 @@ services:
     image: ghcr.io/triagearr/triagearr:rc
     container_name: triagearr
     restart: unless-stopped
+    stop_grace_period: 1m    # lets the torrent being deleted finish
     # Same PUID:PGID that owns your media — the one Sonarr/Radarr/qBit run as.
     # Overrides the image's `nonroot` (65532) user; required to stat the mount.
     user: "${PUID}:${PGID}"
