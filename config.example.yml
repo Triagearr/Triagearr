@@ -16,8 +16,10 @@ mode: dry-run
 # HTTP server
 # -----------------------------------------------------------------------------
 http:
-  # bind: "" disables the HTTP API entirely. Default is 127.0.0.1:9494.
-  bind: "127.0.0.1:9494"
+  # ":9494" is needed in a container; outside one, prefer 127.0.0.1:9494 (the
+  # default when unset). The API is open until auth is enabled in Settings →
+  # Security: publish the port on loopback or behind an authenticating proxy.
+  bind: ":9494"
   # The API key is NOT configured here. It lives in `${data_dir}/api_key` and
   # is auto-generated (Sonarr-style) on first boot with 0600 perms. Read it
   # from that file after the first start.
@@ -154,14 +156,6 @@ scoring:
   #   min_ratio = 1.0, min_seed_days = 30, rare_threshold = 3.
 
 # -----------------------------------------------------------------------------
-# Triggers
-# -----------------------------------------------------------------------------
-triggers:
-  schedule: "0 4 * * *"      # cron expression; empty/null disables
-  disk_pressure: true        # fire on threshold cross
-  manual_api: true           # allow POST /api/v1/runs
-
-# -----------------------------------------------------------------------------
 # Action safety caps
 # -----------------------------------------------------------------------------
 action:
@@ -171,9 +165,8 @@ action:
   # list so they aren't re-grabbed. Per-operator choice — leave false to keep
   # behaviour observable while the workflow stabilises.
   add_import_exclusion: false
-  # Cross-seed safety net (per-file nlink check) is deferred to a later
-  # milestone — see docs/HARDLINK_TOPOLOGY.md. ADR-0023's shared-mount
-  # contract makes the stat() it needs viable.
+  # Cross-seeds are always protected: every file's hardlink count is checked
+  # before and after the *arr delete (docs/HARDLINK_TOPOLOGY.md).
 
 # -----------------------------------------------------------------------------
 # Notifications (ADR-0033)
@@ -196,8 +189,8 @@ action:
 notifications:
   telegram:
     enabled: false
-    bot_token: ${TELEGRAM_BOT_TOKEN}
-    chat_id: ${TELEGRAM_CHAT_ID}
+    bot_token: ${TELEGRAM_BOT_TOKEN:-}
+    chat_id: ${TELEGRAM_CHAT_ID:-}
     min_severity: info
     mute: []
 

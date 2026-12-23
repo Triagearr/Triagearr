@@ -20,29 +20,38 @@ Why: Triagearr matches qBittorrent's `save_path` against your configured `volume
 
 | Tag | Contents |
 |---|---|
-| `:vX.Y.Z` | Pinned release (recommended for production) |
-| `:vX.Y` | Latest patch of a minor (auto-updates on patch releases) |
-| `:vX` | Latest minor of a major |
-| `:latest` | Most recent stable |
-| `:edge` | Built from `main` (preview, expect breakage) |
+| `:X.Y.Z`, `:X.Y.Z-rcN` | Pinned release, no `v` prefix (recommended) |
+| `:latest` | Most recent stable release |
+| `:rc` | Most recent release candidate |
+
+Until 1.0.0 is out, `:latest` is still 0.8.1: use `:rc` or a pinned `1.0.0-rcN`.
 
 Architectures: `linux/amd64`, `linux/arm64`. ARM v7 is **not** supported.
 
 ## Minimal `docker run`
 
 ```bash
+mkdir -p config
+curl -fsSL -o config/config.yml \
+  https://raw.githubusercontent.com/Triagearr/Triagearr/main/config.example.yml
+# Edit config/config.yml: *arr and qBittorrent URLs, volume.path. Keep `mode: dry-run`.
+
 docker run -d \
   --name triagearr \
   --restart unless-stopped \
   --user 1000:1000 \
-  -p 9494:9494 \
-  -v /opt/triagearr/config:/config \
+  -p 127.0.0.1:9494:9494 \
+  -v "$PWD/config:/config" \
   -v /mnt/user/data:/data:ro \
   -e TZ=Europe/Paris \
   -e SONARR_API_KEY=... \
   -e RADARR_API_KEY=... \
-  ghcr.io/triagearr/triagearr:latest
+  ghcr.io/triagearr/triagearr:rc
 ```
+
+`config.yml` must exist before the first start. It needs `http.bind: ":9494"` (the example has it): on the built-in default, `127.0.0.1:9494`, a published port reaches nothing.
+
+> ⚠️ **The API is open until you enable auth**, and it can start live runs that delete media. The command above publishes it on loopback only. Before exposing it further, enable a username/password in Settings → Security, or put the whole host, `/api/*` included, behind an authenticating reverse proxy.
 
 There is no `TRIAGEARR_API_KEY` to set: the HTTP API key is auto-generated to
 `/config/api_key` (Sonarr-style, `0600`) on first boot. Only the *arr/qBit/Telegram
@@ -50,12 +59,10 @@ secrets your `config.yml` interpolates with `${VAR}` need to be passed in.
 
 `--user 1000:1000` and the `/data` container path must match the rest of your
 *arr stack — see the [Mount & UID contract](#mount--uid-contract--read-this-first)
-above. Set `sqlite_path: /config/triagearr.db` in `config.yml` so the database
-stays on the private `/config` volume.
+above.
 
 The container exposes:
 - `9494/tcp` — HTTP API + UI
-- (V2) `9495/tcp` — Prometheus `/metrics` if `metrics.bind` configured separately
 
 Volumes:
 - `/config` — Triagearr's private state: `config.yml` plus the SQLite DB (when `sqlite_path` points here). Must be persistent.
@@ -67,7 +74,7 @@ Volumes:
 # docker-compose.yml
 services:
   triagearr:
-    image: ghcr.io/triagearr/triagearr:latest
+    image: ghcr.io/triagearr/triagearr:rc
     container_name: triagearr
     restart: unless-stopped
     # Same PUID:PGID that owns your media — the one Sonarr/Radarr/qBit run as.
@@ -83,7 +90,7 @@ services:
       - ./config:/config                  # config.yml + SQLite DB (sqlite_path: /config/triagearr.db)
       - /mnt/user/data:/data:ro           # shared root — SAME container path as qBit/*arr
     ports:
-      - "9494:9494"
+      - "127.0.0.1:9494:9494"
     networks:
       - arr-net
     depends_on:
@@ -105,39 +112,19 @@ The `/data` container path and `${PUID}:${PGID}` here must be **identical** to
 what `qbittorrent`, `sonarr` and `radarr` use in the same compose file — see the
 [mount & UID contract](#mount--uid-contract--read-this-first).
 
-## Integration with the reference homelab (Traefik + tinyauth)
+## Behind Traefik and a forward-auth proxy
 
-For the QNAP+Traefik+Pocket-ID setup described in the parent project's CLAUDE.md, the snippet is below. **Note the mount:** on this host qBittorrent and the *arrs see the shared storage at the container path `/files`, so Triagearr mounts host `/share/files` at `/files` too — *not* at `/share/files`. The original M2 deployment mounted it at `/share/files`, an inconsistent path; that is exactly the misconfiguration [ADR-0023](adr/0023-trash-shared-mount-convention.md) now rejects at boot.
+Add to the service above, with your own middleware name (tinyauth here), and drop `ports:`:
 
 ```yaml
-services:
-  triagearr:
-    image: ghcr.io/triagearr/triagearr:v0.1.0
-    container_name: triagearr
-    restart: unless-stopped
-    # Shared stack PUID/PGID — identical to qBit/*arr on this host.
-    user: "${PUID}:${PGID}"
-    environment:
-      TZ: Europe/Paris
-      SONARR_API_KEY: ${SONARR_API_KEY}
-      RADARR_API_KEY: ${RADARR_API_KEY}
-      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
-    volumes:
-      - /share/docker/triagearr/config:/config   # config.yml + SQLite DB (sqlite_path: /config/triagearr.db)
-      - /share/files:/files:ro                   # shared root — container path /files matches qBit/*arr
     networks:
-      - frontend
+      - proxy
     labels:
       traefik.enable: "true"
-      traefik.http.routers.triagearr.rule: "Host(`triagearr.${DOMAIN}`)"
+      traefik.http.routers.triagearr.rule: "Host(`triagearr.example.com`)"
       traefik.http.routers.triagearr.entrypoints: "websecure"
       traefik.http.routers.triagearr.middlewares: "tinyauth@docker"
       traefik.http.services.triagearr.loadbalancer.server.port: "9494"
-
-networks:
-  frontend:
-    external: true
 ```
 
 **Do not bypass `/api/*` in the forward-auth proxy** (e.g. tinyauth's `PATH_ALLOW=^/api/.*`) unless built-in auth is enabled in Settings → Security. Without it the API is open, and it can change settings and start live runs that delete media. No bypass is needed for the UI: it calls the API on its own origin, so the proxy's session cookie is sent with every request.
@@ -153,7 +140,7 @@ The shared root is mounted `:ro`, so Triagearr cannot write to it even by accide
 
 If you genuinely cannot run as the media-owning UID (heterogeneous ownership across the library), add the container to a shared media group with `group_add:` rather than loosening file modes on the library.
 
-On QNAP, the ACL-inheritance fix still applies to Triagearr's **own** `/config` volume — `setfacl -bR /share/docker/triagearr/` after first deploy. The parent project's Taskfile does this automatically after rsync.
+On QNAP, inherited ACLs can block the container on its own `/config` folder: run `setfacl -bR <config folder>` once after creating it.
 
 ### SQLite file mode (host-side recommendation)
 
@@ -178,7 +165,7 @@ SQLite database picks up the directory's umask.
 
 Triagearr **never** reads secrets from the YAML file directly. Use environment variable substitution (`${VAR}` syntax in the YAML). Secrets come from:
 
-- Docker Compose `environment:` block + a `.env` file (encrypted via sops in the reference homelab)
+- Docker Compose `environment:` block + a `.env` file (keep it out of version control)
 - Docker secrets (if you swarm)
 - Kubernetes secrets (if you K8s)
 - A vault-style sidecar (out of scope for V1)
@@ -198,20 +185,23 @@ The config validator refuses to start if a referenced `${VAR}` is unset and has 
 ## Updating
 
 ```bash
-docker pull ghcr.io/triagearr/triagearr:latest
+docker compose pull triagearr
 docker compose up -d triagearr
 ```
 
 Triagearr runs SQLite migrations automatically on startup. The DB is forward-compatible across minor versions; **major version bumps may include breaking schema changes** — always read the CHANGELOG before a major upgrade.
 
-Rollback: stop the container, restore `triagearr.db.backup-<timestamp>` from the `/config` volume (auto-created before any migration), pull the previous image, start.
+Triagearr does **not** back up the database before migrating: copy the `/config` folder first (container stopped).
+
+Rollback: stop the container, restore that copy, pull the previous image, start.
 
 ## Backups
 
 The only stateful artifact is the SQLite DB on the `/config` volume. Standard SQLite backup pattern:
 
 ```bash
-sqlite3 /config/triagearr.db ".backup /config/backup-$(date +%F).db"
+# on the host: the image has no shell and no sqlite3
+sqlite3 ./config/triagearr.db ".backup ./config/backup-$(date +%F).db"
 ```
 
 Or use Litestream for continuous replication if you're paranoid.
@@ -224,7 +214,7 @@ Triagearr is light:
 - **Disk I/O**: a few KB/s during polls, brief bursts of MB/s during downsampling
 - **Network**: a few API calls per poll cycle, dominated by *arr `?includeAll=true` responses
 
-On a Raspberry Pi 4 or a QNAP TS-453D, you won't notice it running.
+On a Raspberry Pi 4 or an entry-level NAS, you won't notice it running.
 
 ## Uninstalling
 

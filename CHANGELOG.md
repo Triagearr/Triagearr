@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - Deployment guide: no longer recommends letting `/api/*` through the forward-auth proxy, which left the API open when built-in auth is off. If you followed it, remove the bypass or enable auth in Settings → Security.
+- Quick start and compose examples publish the port on loopback only.
+
+### Fixed
+
+- `config.example.yml` starts as is: Telegram variables are optional, the API listens where a container can publish it, and the `triggers` block, which nothing read, is gone.
+- Documentation matches the code again: quick start, image tags, notification providers, contributor setup, and no more promise of an automatic database backup before a migration (there is none).
 
 ## [1.0.0-rc7] - 2026-12-23
 

@@ -2,7 +2,7 @@
 
 Triagearr — Go daemon, disk-pressure media reaper for Plex/*arr/qBit hardlink setups.
 
-Pitch + niche: [`README.md`](README.md). Architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md). Sibling repo (deployment target): `~/Github/homelab`.
+Pitch + niche: [`README.md`](README.md). Architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Working here
 

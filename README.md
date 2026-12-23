@@ -8,7 +8,7 @@
 
 [![Go Version](https://img.shields.io/badge/go-1.26+-00ADD8?logo=go)](https://go.dev)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-alpha-orange)](docs/ROADMAP.md)
+[![Status](https://img.shields.io/badge/status-release%20candidate-yellow)](docs/ROADMAP.md)
 
 <img src="docs/assets/demo.webp" alt="A fresh download fills the disk past the threshold; a live run reaps the operator-prioritized grab, the dead-tracker graveyard and a private seed whose ratio is paid, and the space comes back — while the protected archive, the rare seed and the in-window grab are spared." width="900">
 
@@ -44,14 +44,14 @@ If that's you, read on.
 ## Supported integrations
 
 Triagearr plugs into three pluggable roles. Each is opt-in and configured
-independently; the interfaces are built to grow more backends — qBittorrent and
-Telegram are simply the first in each lane.
+independently; the interfaces are built to grow more backends — qBittorrent is
+simply the first torrent client.
 
 | Role | Supported today | Planned / scaffolded |
 |---|---|---|
 | **\*arr media managers** | Sonarr, Radarr, Whisparr v2/v3 | Lidarr *(interface stub — not functional yet)* |
 | **Torrent clients** | qBittorrent | Transmission, Deluge, rTorrent *(UI placeholders, no backend yet)* |
-| **Notifications** | Telegram | Webhook, Discord, Pushover, ntfy *(post-1.0)* |
+| **Notifications** | Telegram, Discord, Slack, ntfy, email, signed JSON webhook | Pushover *(post-1.0)* |
 
 See [`docs/ROADMAP.md`](docs/ROADMAP.md) for sequencing. Adding a backend means
 implementing one Go interface (`ArrInstance`/`FileDeleter`, `TorrentClient`, or
@@ -59,21 +59,32 @@ implementing one Go interface (`ArrInstance`/`FileDeleter`, `TorrentClient`, or
 
 ## Status
 
-⚠️ **Alpha — under active development.** Not production-ready yet. The current roadmap is in [`docs/ROADMAP.md`](docs/ROADMAP.md). Star the repo to follow progress.
+**Release candidate for 1.0.** Feature-complete for 1.0; remaining work is testing and fixes. It deletes files: start in dry-run and check its choices before going live. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Quick start
 
 ```bash
+mkdir -p config
+curl -fsSL -o config/config.yml \
+  https://raw.githubusercontent.com/Triagearr/Triagearr/main/config.example.yml
+# Edit config/config.yml: *arr and qBittorrent URLs, volume.path. Keep `mode: dry-run`.
+
 docker run -d \
   --name triagearr \
   --restart unless-stopped \
   --user 1000:1000 \
-  -p 9494:9494 \
-  -v /opt/triagearr/config:/config \
+  -p 127.0.0.1:9494:9494 \
+  -v "$PWD/config:/config" \
   -v /mnt/user/data:/data:ro \
   -e TZ=Europe/Paris \
-  ghcr.io/triagearr/triagearr:latest
+  -e SONARR_API_KEY=... \
+  -e RADARR_API_KEY=... \
+  ghcr.io/triagearr/triagearr:rc
 ```
+
+`config/` must be writable by the `--user` you pick. Until 1.0.0 is out, use `:rc` (or a pinned `1.0.0-rcN`): `:latest` is still the older 0.8.1.
+
+> ⚠️ **The API is open until you enable auth**, and it can start live runs that delete media. The command above publishes it on loopback only. Before exposing it further, enable a username/password in Settings → Security, or put the whole host, `/api/*` included, behind an authenticating reverse proxy.
 
 > ⚠️ **Mount it like the rest of your stack.** Triagearr requires the [TRaSH-guides shared-mount layout](https://trash-guides.info/File-and-Folder-Structure/How-to-set-up/Docker/): the shared data root mounted at the **same container path** — and the container run as the **same PUID** — as your torrent client and your *arrs. `/data` and `1000:1000` above are placeholders for *your* stack's values. A mismatched layout is detected and **refused at boot** ([ADR-0023](docs/adr/0023-trash-shared-mount-convention.md)).
 
@@ -89,7 +100,7 @@ A React + Tailwind dashboard ships embedded in the binary at `http://127.0.0.1:9
 - One-click dry-run; live runs gated behind a typed-name confirmation modal.
 - Effective configuration view with secrets redacted.
 
-Auth is **opt-in built-in** ([ADR-0019](docs/adr/0019-opt-in-auth.md)): out of the box the UI is open (meant for a loopback bind behind TinyAuth/Authelia/Caddy). Enable a username/password from Settings → Security and every request then needs a session cookie or an `X-API-Key` header (the key is auto-generated to `/config/api_key` on first boot, Sonarr-style). See also [ADR-0018](docs/adr/0018-m6-frontend-stack.md) for the frontend stack.
+Auth is **opt-in built-in** ([ADR-0019](docs/adr/0019-opt-in-auth.md)): out of the box the UI and API are open (meant for loopback, or behind TinyAuth/Authelia/Caddy covering `/api/*` too). Enable a username/password from Settings → Security and every request then needs a session cookie or an `X-API-Key` header (the key is auto-generated to `/config/api_key` on first boot, Sonarr-style). See also [ADR-0018](docs/adr/0018-m6-frontend-stack.md) for the frontend stack.
 
 ## Documentation
 

@@ -407,7 +407,7 @@ That's it. No external state, no message queue, no Redis. Triagearr is intention
 
 ## Deployment topology
 
-In the reference homelab (QNAP + Container Station), Triagearr lives in the `cleanup` stack next to `qbit_manage` and (optionally) `maintainerr`. See [DEPLOYMENT.md](DEPLOYMENT.md) for the docker-compose snippet.
+One container next to the *arr stack, sharing its data mount and UID. See [DEPLOYMENT.md](DEPLOYMENT.md) for the docker-compose snippet.
 
 ## Non-goals
 

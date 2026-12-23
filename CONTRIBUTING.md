@@ -12,20 +12,22 @@ Thanks for considering a contribution. Triagearr is a small project with a focus
 
 ### Prerequisites
 
-- Go 1.26+ (`go version`)
-- Node.js 22 LTS + pnpm 9+ (for the React UI under `web/`)
-- A running qBittorrent + Sonarr + Radarr (a docker-compose stack for local dev is provided in `scripts/dev-stack/`)
-- `golangci-lint` (`brew install golangci-lint` or equivalent)
-- `goreleaser` (optional, for local release rehearsal)
+- Go 1.26+
+- [bun](https://bun.sh) (React UI under `web/`)
+- `golangci-lint`
+- `process-compose` and `watchexec` for the dev stack
+- `goreleaser` (optional, for a local release rehearsal)
+
+`aqua/` pins the versions we use.
 
 ### Bootstrap
 
 ```bash
 git clone https://github.com/Triagearr/Triagearr
-cd triagearr
-make dev-setup        # downloads deps, sets up pre-commit hooks
-make test             # runs unit tests
-make run              # runs against dev-stack config
+cd Triagearr
+make web-build   # the UI is embedded in the binary: build it first
+make test
+make dev         # fake Sonarr/Radarr/qBittorrent + daemon + Vite; `make dev-down` stops it
 ```
 
 ### Project layout
@@ -75,12 +77,12 @@ Types we use: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `build`, `ci`.
 
 Any change touching:
 - `internal/scorer` — needs unit tests for new factors
-- `internal/actor` — needs an integration test (testcontainers) for the new path
-- `internal/mapper` — needs a real-filesystem test using `os.TempDir`
+- `internal/actor` — needs an integration test for the new path
+- `internal/linker`, `internal/preflight` — need a test on real files (`t.TempDir()`) when they touch the filesystem
 - HTTP routes — needs an `httptest` round-trip test
 - Config schema — needs a validation test
 
-UI changes: visual review in PR comments (screenshots), no automated UI tests required at this stage.
+UI changes: screenshots in the PR; `make web-test` runs the existing vitest suite.
 
 ## Architectural Decision Records (ADRs)
 
@@ -118,16 +120,16 @@ git push origin vX.Y.Z
 GitHub Actions builds the multi-arch binary + container, signs everything
 keyless with cosign (OIDC), generates a CycloneDX SBOM per archive, and
 publishes SLSA build provenance attestations. Verification commands are in
-the project README under "Verify a release".
+[`docs/VERIFYING.md`](docs/VERIFYING.md).
 
 ### Release candidates
 
-Use a `-rc.N` suffix to validate the pipeline or stage breaking changes
+Use a `-rcN` suffix to validate the pipeline or stage breaking changes
 without affecting the stable channel:
 
 ```bash
-git tag -s vX.Y.Z-rc.0 -m "vX.Y.Z-rc.0"
-git push origin vX.Y.Z-rc.0
+git tag -s vX.Y.Z-rc1 -m "vX.Y.Z-rc1"
+git push origin vX.Y.Z-rc1
 ```
 
 Goreleaser detects the pre-release suffix automatically (`prerelease: auto`)
@@ -135,7 +137,7 @@ and:
 
 - marks the GitHub release as **Pre-release** (hidden from "Latest release");
 - pushes the container as `ghcr.io/triagearr/triagearr:rc` instead of `:latest`,
-  while the explicit `:vX.Y.Z-rc.0` tag stays addressable.
+  while the explicit `:X.Y.Z-rc1` tag stays addressable.
 
 `:latest` always points to the last stable; `docker pull …:rc` is the opt-in
 channel. Use rc tags whenever a release reshapes the release pipeline
