@@ -13,7 +13,6 @@ import (
 
 	"github.com/Triagearr/Triagearr/internal/actor"
 	"github.com/Triagearr/Triagearr/internal/config"
-	"github.com/Triagearr/Triagearr/internal/decider"
 	"github.com/Triagearr/Triagearr/internal/runlock"
 	"github.com/Triagearr/Triagearr/internal/store"
 	"github.com/Triagearr/Triagearr/internal/triagearr"
@@ -80,8 +79,7 @@ func runAction(ctx context.Context, cmd *cli.Command) error {
 
 	v := theVolume(cfg)
 
-	dec := decider.New(s)
-	plan, err := dec.Plan(ctx, v)
+	plan, err := buildDecider(cfg, s).Plan(ctx, v)
 	if err != nil {
 		return err
 	}

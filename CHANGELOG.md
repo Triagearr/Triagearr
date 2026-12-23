@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Vetoed torrents are never deleted.** A run that ran out of candidates went on to delete torrents with a negative score: inside their hit-and-run window, or too rare to lose. `docs/SCORING.md` always said otherwise.
+- The disk is measured again when a run is planned. Two runs close together both planned against the same old sample and freed the same gap twice. A live HTTP run also takes the run lock before planning.
+- Protecting a torrent during a scoring pass could be undone until the next pass.
+- Cross-seeded torrents whose library file had since been upgraded were elected, then refused, on every run.
 - `config.example.yml` starts as is: Telegram variables are optional, the API listens where a container can publish it, and the `triggers` block, which nothing read, is gone.
 - Documentation matches the code again: quick start, image tags, notification providers, contributor setup, and no more promise of an automatic database backup before a migration (there is none).
 

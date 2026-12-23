@@ -195,6 +195,13 @@ func (w *DiskWatcher) fire(ctx context.Context, snap triagearr.DiskUsage) error 
 	if err != nil {
 		return fmt.Errorf("planning: %w", err)
 	}
+	// The Decider measures the disk again. Another run may have relieved it since
+	// the sample that brought us here.
+	snap = plan.Disk
+	if snap.FreePercent >= r.ThresholdFreePercent {
+		slog.Info("pressure already relieved, nothing to do", "free_pct", snap.FreePercent)
+		return nil
+	}
 	run := triagearr.Run{
 		TriggeredBy:         triagearr.RunTriggerDiskPressure,
 		TriggeredAt:         w.now(),

@@ -10,6 +10,7 @@ import (
 	"github.com/Triagearr/Triagearr/internal/config"
 	"github.com/Triagearr/Triagearr/internal/decider"
 	"github.com/Triagearr/Triagearr/internal/pollers"
+	"github.com/Triagearr/Triagearr/internal/store"
 	"github.com/Triagearr/Triagearr/internal/triagearr"
 	"github.com/Triagearr/Triagearr/internal/triggers"
 )
@@ -54,6 +55,17 @@ func arrURLMap(cfg *config.Config) map[string]string {
 		out[pollers.URLKey(pair.typ)] = pair.inst.URL
 	}
 	return out
+}
+
+// buildDecider wires the Decider to a live measurement of the watched volume.
+func buildDecider(cfg *config.Config, s *store.Store) *decider.Decider {
+	d := decider.New(s)
+	if cfg.Volume.Source != "" {
+		d.Measure = httpDiskSampler(cfg.Volume.Source)
+	} else {
+		d.Measure = func(context.Context) (triagearr.DiskUsage, error) { return pollers.Statfs(cfg.Volume.Path) }
+	}
+	return d
 }
 
 // enabledVolume builds the disk poller's view of the watched volume. The

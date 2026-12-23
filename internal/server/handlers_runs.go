@@ -72,17 +72,13 @@ func (s *Server) handlePostRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "no volume configured")
 		return
 	}
-	plan, err := eng.Decider.Plan(r.Context(), vol)
-	if err != nil {
-		writeInternal(w, err)
-		return
-	}
 	mode := triagearr.ResolveRunMode(eng.DaemonLive, triagearr.RunTriggerHTTP, req.Mode == "live")
 	live := mode == triagearr.RunModeLive && eng.Actor != nil
 
 	// A live run executes asynchronously (see executeRunAsync); reserve the
-	// single-run slot before persisting anything so a concurrent trigger gets
-	// a clean 409 instead of a half-created run that never executes. The slot is
+	// single-run slot before planning so the plan can't be computed from the
+	// state an ongoing run is still changing, and a concurrent trigger gets a
+	// clean 409 instead of a half-created run that never executes. The slot is
 	// released here on any pre-launch failure; on success ownership transfers to
 	// the goroutine (handoff = true) so this defer becomes a no-op.
 	handoff := false
@@ -96,6 +92,12 @@ func (s *Server) handlePostRun(w http.ResponseWriter, r *http.Request) {
 				s.runLock.Release()
 			}
 		}()
+	}
+
+	plan, err := eng.Decider.Plan(r.Context(), vol)
+	if err != nil {
+		writeInternal(w, err)
+		return
 	}
 
 	// Live runs start "pending" and are driven to a terminal state by the

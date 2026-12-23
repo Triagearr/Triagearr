@@ -119,7 +119,7 @@ func buildEngine(ctx context.Context, s *store.Store, cfg *config.Config, runLoc
 	})
 	ps = append(ps, &scorer.Loop{Score: sc.ScorePass, Signal: scoreSignal})
 
-	dec := decider.New(s)
+	dec := buildDecider(cfg, s)
 	daemonLive := cfg.Mode == config.ModeLive
 
 	// Actor needs the qBit client; if qBit isn't enabled nothing destructive

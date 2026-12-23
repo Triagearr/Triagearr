@@ -94,6 +94,26 @@ func TestDiskWatcher_FireOnTransition(t *testing.T) {
 	require.Equal(t, triagearr.RunTriggerDiskPressure, runs[0].TriggeredBy)
 }
 
+// The sample that crosses the threshold may predate a run that just freed the
+// space: the watcher must not free it a second time.
+func TestDiskWatcher_SkipsWhenPressureAlreadyRelieved(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	clock := time.Now().UTC()
+	w := newWatcher(s, &clock)
+	w.Decider.Measure = func(context.Context) (triagearr.DiskUsage, error) {
+		return triagearr.DiskUsage{TotalBytes: 100, FreePercent: 15}, nil // above threshold, below target
+	}
+
+	seedScoredTorrent(t, s, "a", "/data/dl", 5, 100)
+	seedDisk(t, s, 5)
+
+	require.NoError(t, w.tick(ctx, time.Hour))
+	runs, err := s.ListRuns(ctx, store.ListRunsOpts{})
+	require.NoError(t, err)
+	require.Empty(t, runs)
+}
+
 func TestDiskWatcher_NoReFireWithinGrace(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()

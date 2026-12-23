@@ -58,7 +58,9 @@ func isDownloading(state string) bool {
 // RunPlan is the Decider's output: an ordered candidate list plus the volume
 // snapshot that justified it.
 type RunPlan struct {
-	Volume              Volume
+	Volume Volume
+	// Disk is the measurement the budget was computed from.
+	Disk                triagearr.DiskUsage
 	FreePctAtFire       float64
 	EstimatedFreedBytes int64
 	StopReason          triagearr.RunStopReason
@@ -69,9 +71,13 @@ type RunPlan struct {
 	FilteredCrossSeed int
 }
 
-// Decider produces RunPlans. Stateless; safe for concurrent use.
+// Decider produces RunPlans. Safe for concurrent use once Measure is set.
 type Decider struct {
 	src Source
+	// Measure reads the volume's free space at planning time. The stored sample
+	// can predate deletions another run just made, and planning against it frees
+	// the same gap twice. Nil falls back to the latest stored sample.
+	Measure func(ctx context.Context) (triagearr.DiskUsage, error)
 }
 
 // New returns a Decider backed by src.
@@ -79,17 +85,35 @@ func New(src Source) *Decider {
 	return &Decider{src: src}
 }
 
-// Plan computes a run plan for v. It reads the latest disk_usage to determine
+// disk returns the measurement to plan against. A failed measurement is an
+// error, never a fallback: deleting on an unknown free space is the one thing
+// to avoid.
+func (d *Decider) disk(ctx context.Context) (triagearr.DiskUsage, error) {
+	if d.Measure != nil {
+		usage, err := d.Measure(ctx)
+		if err != nil {
+			return triagearr.DiskUsage{}, fmt.Errorf("decider: measuring free space: %w", err)
+		}
+		return usage, nil
+	}
+	snap, err := d.src.LatestDiskUsage(ctx)
+	if err != nil {
+		return triagearr.DiskUsage{}, fmt.Errorf("decider: reading disk usage: %w", err)
+	}
+	if snap == nil {
+		return triagearr.DiskUsage{}, fmt.Errorf("decider: no disk_usage snapshot recorded yet")
+	}
+	return *snap, nil
+}
+
+// Plan computes a run plan for v. It measures the disk to determine
 // need_bytes (the gap to target_free_percent), then walks scores in DESC
 // order, keeping only torrents whose save_path is under v.Path, until the
 // budget is met or candidates are exhausted.
 func (d *Decider) Plan(ctx context.Context, v Volume) (RunPlan, error) {
-	snap, err := d.src.LatestDiskUsage(ctx)
+	snap, err := d.disk(ctx)
 	if err != nil {
-		return RunPlan{}, fmt.Errorf("decider: reading disk usage: %w", err)
-	}
-	if snap == nil {
-		return RunPlan{}, fmt.Errorf("decider: no disk_usage snapshot recorded yet")
+		return RunPlan{}, err
 	}
 
 	needBytes := NeededBytes(snap.TotalBytes, snap.FreePercent, v.TargetFreePercent)
@@ -98,7 +122,7 @@ func (d *Decider) Plan(ctx context.Context, v Volume) (RunPlan, error) {
 	// candidate before testing it, so needBytes == 0 would otherwise delete one
 	// torrent under no pressure (manual HTTP/CLI runs aren't threshold-gated).
 	if needBytes == 0 {
-		return RunPlan{Volume: v, FreePctAtFire: snap.FreePercent, StopReason: triagearr.StopTargetReached}, nil
+		return RunPlan{Volume: v, Disk: snap, FreePctAtFire: snap.FreePercent, StopReason: triagearr.StopTargetReached}, nil
 	}
 
 	scores, err := d.src.ListScores(ctx, store.ListScoresOpts{IncludeExcluded: false})
@@ -151,7 +175,7 @@ func (d *Decider) Plan(ctx context.Context, v Volume) (RunPlan, error) {
 		return RunPlan{}, fmt.Errorf("decider: arr imports set: %w", err)
 	}
 
-	plan := RunPlan{Volume: v, FreePctAtFire: snap.FreePercent}
+	plan := RunPlan{Volume: v, Disk: snap, FreePctAtFire: snap.FreePercent}
 	var rank int
 	for _, sc := range scores {
 		// A negative score means a veto fired (HnR window, rare content): never

@@ -2,6 +2,7 @@ package decider_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -175,6 +176,30 @@ func TestPlan_FiltersCrossSeed(t *testing.T) {
 	require.Len(t, plan.Items, 2)
 	require.Equal(t, triagearr.Hash("b"), plan.Items[0].TorrentHash)
 	require.Equal(t, triagearr.Hash("c"), plan.Items[1].TorrentHash)
+}
+
+func TestPlan_MeasuresInsteadOfTrustingTheStoredSample(t *testing.T) {
+	src := &fakeSrc{
+		disk:     &triagearr.DiskUsage{TotalBytes: 1000, FreePercent: 0}, // taken before the last run
+		scores:   []store.ScoreRow{{Hash: "a", Score: 90}},
+		torrents: []store.TorrentBasic{{Hash: "a", SavePath: "/data", Size: 1}},
+	}
+	d := decider.New(src)
+	v := decider.Volume{Path: "/data", TargetFreePercent: 50}
+
+	d.Measure = func(context.Context) (triagearr.DiskUsage, error) {
+		return triagearr.DiskUsage{TotalBytes: 1000, FreePercent: 60}, nil
+	}
+	plan, err := d.Plan(context.Background(), v)
+	require.NoError(t, err)
+	require.Empty(t, plan.Items, "the previous run already met the target")
+	require.InDelta(t, 60, plan.FreePctAtFire, 0.001)
+
+	d.Measure = func(context.Context) (triagearr.DiskUsage, error) {
+		return triagearr.DiskUsage{}, errors.New("volume unmounted")
+	}
+	_, err = d.Plan(context.Background(), v)
+	require.ErrorContains(t, err, "volume unmounted")
 }
 
 func TestPlan_ProtectedWinsOverStaleScore(t *testing.T) {
