@@ -122,6 +122,9 @@ func (s *Server) handlePostRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.opts.Store.InsertRunItems(r.Context(), id, plan.Items); err != nil {
+		if live {
+			s.abortRun(id)
+		}
 		writeInternal(w, fmt.Errorf("persisting items: %w", err))
 		return
 	}
@@ -130,7 +133,7 @@ func (s *Server) handlePostRun(w http.ResponseWriter, r *http.Request) {
 		// click can't find the run unarmed (status "pending" but no cancel yet).
 		runCtx, cancel := context.WithCancel(s.baseCtx)
 		s.runLock.Arm(id, cancel)
-		go s.executeRunAsync(runCtx, id, eng.Actor, cancel)
+		s.liveRuns.Go(func() { s.executeRunAsync(runCtx, id, eng.Actor, cancel) })
 		handoff = true
 	}
 	// Re-read so the response carries persisted state. The live goroutine may
@@ -150,16 +153,21 @@ func (s *Server) handlePostRun(w http.ResponseWriter, r *http.Request) {
 // the stop endpoint) makes the Actor halt cleanly between candidates and mark
 // the run "stopped" itself. The deletion outlives the request, and the slot is
 // always released. On Actor failure the run is marked "aborted" so the UI stops
-// showing it in-flight. The terminal "aborted" write uses baseCtx, not runCtx,
-// so a stop-driven cancellation doesn't also fail the bookkeeping write.
+// showing it in-flight.
 func (s *Server) executeRunAsync(runCtx context.Context, id int64, act *actor.Actor, cancel context.CancelFunc) {
 	defer cancel()
 	defer s.runLock.Release()
 	if err := act.Execute(runCtx, id); err != nil {
 		slog.Warn("actor execute failed", "run_id", id, "err", err)
-		if mErr := s.opts.Store.MarkRunStatus(s.baseCtx, id, "aborted"); mErr != nil {
-			slog.Error("marking aborted run failed", "run_id", id, "err", mErr)
-		}
+		s.abortRun(id)
+	}
+}
+
+// abortRun marks a run aborted. It ignores request and daemon cancellation: the
+// bookkeeping write must land whatever ended the run.
+func (s *Server) abortRun(id int64) {
+	if err := s.opts.Store.MarkRunStatus(context.WithoutCancel(s.baseCtx), id, "aborted"); err != nil {
+		slog.Error("marking aborted run failed", "run_id", id, "err", err)
 	}
 }
 

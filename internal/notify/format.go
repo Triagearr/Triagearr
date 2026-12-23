@@ -273,6 +273,8 @@ func itemMark(s triagearr.ActionStatus) string {
 		return "failed: qbit"
 	case triagearr.ActionSkippedCrossSeed:
 		return "skipped: cross-seed"
+	case triagearr.ActionInterrupted:
+		return "interrupted"
 	case triagearr.ActionSkippedExcluded:
 		return "skipped: excluded"
 	default:

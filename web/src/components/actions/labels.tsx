@@ -12,6 +12,7 @@ export const statusClass: Record<ActionStatusT, string> = {
   aborted_nlink_check: "badge-danger",
   skipped_cross_seed:  "",
   skipped_excluded:    "",
+  interrupted:         "badge-danger",
 };
 export const outcomeTone: Record<AuditOutcomeT, string> = {
   ok: "badge-success", failed: "badge-danger", skipped: "", not_attempted: "",
@@ -30,6 +31,7 @@ const actionStatusLabel: Record<ActionStatusT, () => string> = {
   aborted_nlink_check: m.as_label_aborted_nlink_check,
   skipped_cross_seed:  m.as_label_skipped_cross_seed,
   skipped_excluded:    m.as_label_skipped_excluded,
+  interrupted:         m.as_label_interrupted,
 };
 const actionStatusDesc: Partial<Record<ActionStatusT, () => string>> = {
   failed_qbit:         m.as_desc_failed_qbit,
@@ -37,6 +39,7 @@ const actionStatusDesc: Partial<Record<ActionStatusT, () => string>> = {
   aborted_nlink_check: m.as_desc_aborted_nlink_check,
   skipped_cross_seed:  m.as_desc_skipped_cross_seed,
   skipped_excluded:    m.as_desc_skipped_excluded,
+  interrupted:         m.as_desc_interrupted,
 };
 const outcomeLabel: Record<AuditOutcomeT, () => string> = {
   ok: m.ao_label_ok, failed: m.ao_label_failed, skipped: m.ao_label_skipped, not_attempted: m.ao_label_not_attempted,

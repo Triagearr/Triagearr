@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -84,6 +86,12 @@ func runAction(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
+	// "pending" until the Actor takes over, so a crash in between is noticed at
+	// the daemon's next startup.
+	status := "completed"
+	if mode == triagearr.RunModeLive {
+		status = "pending"
+	}
 	run := triagearr.Run{
 		TriggeredBy:         triagearr.RunTriggerCLI,
 		TriggeredAt:         time.Now().UTC(),
@@ -92,7 +100,7 @@ func runAction(ctx context.Context, cmd *cli.Command) error {
 		TargetFreePct:       v.TargetFreePercent,
 		EstimatedFreedBytes: plan.EstimatedFreedBytes,
 		StopReason:          plan.StopReason,
-		Status:              "completed",
+		Status:              status,
 	}
 	// Built before the run is persisted: a missing client must not leave a
 	// "completed" live run that deleted nothing.
@@ -112,7 +120,10 @@ func runAction(ctx context.Context, cmd *cli.Command) error {
 	run.ID = id
 
 	if mode == triagearr.RunModeLive {
-		if err := act.Execute(ctx, id); err != nil {
+		// Ctrl-C stops between two torrents, never in the middle of one.
+		runCtx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		if err := act.Execute(runCtx, id); err != nil {
 			return fmt.Errorf("actor execute: %w", err)
 		}
 		refreshed, items, err := s.GetRun(ctx, id)

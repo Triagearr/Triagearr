@@ -14,6 +14,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -123,6 +124,9 @@ type Server struct {
 	// that triggered it (and is cancelled on daemon shutdown). Background
 	// (no cancellation) until Start runs — fine for tests that never Start.
 	baseCtx context.Context
+	// liveRuns tracks the async live runs, so Start outlasts the torrent being
+	// deleted instead of letting the process exit half-way through it.
+	liveRuns sync.WaitGroup
 	// runLock admits at most one live run at a time across all triggers. A
 	// second concurrent live trigger is rejected with 409 rather than racing the
 	// destructive pipeline against itself. Shared with the disk-pressure watcher
@@ -264,9 +268,11 @@ func (s *Server) reload(ctx context.Context) error {
 	return s.opts.Reload(ctx)
 }
 
-// Start serves until ctx is cancelled, then shuts down with a 5s grace.
+// Start serves until ctx is cancelled, then shuts down with a 5s grace. It
+// returns once a live run in flight has finished its current torrent.
 func (s *Server) Start(ctx context.Context) error {
 	s.baseCtx = ctx
+	defer s.liveRuns.Wait()
 	errCh := make(chan error, 1)
 	go func() {
 		slog.Info("http server listening", "bind", s.opts.Bind)

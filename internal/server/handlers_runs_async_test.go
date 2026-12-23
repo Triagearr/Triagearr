@@ -47,6 +47,12 @@ func (c *blockingClient) Delete(_ context.Context, _ triagearr.Hash, _ triagearr
 // candidate (h1) over a 5%-free volume, so a live run elects it.
 func buildSrvWithActor(t *testing.T) (http.Handler, *store.Store, func()) {
 	t.Helper()
+	srv, s, release := newSrvWithActor(t)
+	return srv.Handler(), s, release
+}
+
+func newSrvWithActor(t *testing.T) (*server.Server, *store.Store, func()) {
+	t.Helper()
 	s := testStore(t)
 	seed(t, s)
 	vol := decider.Volume{Name: "data", Path: "/data", TargetFreePercent: 20}
@@ -74,7 +80,45 @@ func buildSrvWithActor(t *testing.T) (http.Handler, *store.Store, func()) {
 		}
 	}
 	t.Cleanup(release)
-	return srv.Handler(), s, release
+	return srv, s, release
+}
+
+// Stopping the daemon must not cut a deletion half-way: Start outlasts the
+// torrent in flight, whose run ends in a terminal state.
+func TestStart_WaitsForLiveRunOnShutdown(t *testing.T) {
+	srv, s, release := newSrvWithActor(t)
+	ctx, shutdown := context.WithCancel(context.Background())
+	stopped := make(chan error, 1)
+	started := make(chan struct{})
+	go func() { close(started); stopped <- srv.Start(ctx) }()
+	<-started
+	time.Sleep(50 * time.Millisecond) // let Start bind its context
+
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, authedReq(http.MethodPost, "/api/v1/runs", `{"mode":"live"}`))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Eventually(t, func() bool {
+		var n int
+		return s.DB().Get(&n, `SELECT COUNT(*) FROM actions`) == nil && n == 1
+	}, 3*time.Second, 10*time.Millisecond, "the Actor never took the torrent")
+
+	shutdown()
+	select {
+	case <-stopped:
+		t.Fatal("Start returned while a torrent was being deleted")
+	case <-time.After(200 * time.Millisecond):
+	}
+	release()
+	select {
+	case err := <-stopped:
+		require.NoError(t, err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("Start never returned")
+	}
+	runs, err := s.ListRuns(context.Background(), store.ListRunsOpts{})
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	require.Equal(t, "completed", runs[0].Status)
 }
 
 func TestPostRun_Live_Async_ReturnsInFlight(t *testing.T) {

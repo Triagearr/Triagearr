@@ -120,6 +120,15 @@ func TestAbortInterruptedRuns(t *testing.T) {
 	}
 	running, done := add(triagearr.RunModeLive, "running"), add(triagearr.RunModeLive, "completed")
 
+	act := func(runID int64, status triagearr.ActionStatus) int64 {
+		id, err := s.InsertAction(ctx, triagearr.Action{
+			RunID: runID, TorrentHash: "h", StartedAt: time.Now().UTC(), Status: status,
+		})
+		require.NoError(t, err)
+		return id
+	}
+	cut, ok := act(running, triagearr.ActionRunning), act(done, triagearr.ActionSucceeded)
+
 	n, err := s.AbortInterruptedRuns(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, n)
@@ -127,5 +136,10 @@ func TestAbortInterruptedRuns(t *testing.T) {
 		r, _, err := s.GetRun(ctx, id)
 		require.NoError(t, err)
 		require.Equal(t, want, r.Status)
+	}
+	for id, want := range map[int64]triagearr.ActionStatus{cut: triagearr.ActionInterrupted, ok: triagearr.ActionSucceeded} {
+		a, err := s.GetAction(ctx, id)
+		require.NoError(t, err)
+		require.Equal(t, want, a.Status)
 	}
 }

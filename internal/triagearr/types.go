@@ -349,6 +349,9 @@ const (
 	// protected or excluded, or became busy (downloading, moving, checking).
 	// Nothing was deleted.
 	ActionSkippedExcluded ActionStatus = "skipped_excluded"
+	// ActionInterrupted: the process died while the action was running. Set at
+	// the next startup; the audit trail shows how far it went.
+	ActionInterrupted ActionStatus = "interrupted"
 )
 
 // Action is the persisted record of one destructive operation attempted by

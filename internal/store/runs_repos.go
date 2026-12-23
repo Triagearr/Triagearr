@@ -73,13 +73,19 @@ func (s *Store) MarkRunStopped(ctx context.Context, id int64) error {
 		string(triagearr.StopUserStopped))
 }
 
-// AbortInterruptedRuns closes live runs a dead process left "pending" or
-// "running". Callers must hold the run lock, so no such run can still be alive.
+// AbortInterruptedRuns closes live runs, and their unfinished actions, that a
+// dead process left "pending" or "running". Callers must hold the run lock, so
+// no such run can still be alive. finished_at stays NULL: nobody knows when.
 func (s *Store) AbortInterruptedRuns(ctx context.Context) (int, error) {
 	res, err := s.writer.ExecContext(ctx,
 		`UPDATE runs SET status = 'aborted' WHERE mode = 'live' AND status IN ('pending', 'running')`)
 	if err != nil {
 		return 0, fmt.Errorf("aborting interrupted runs: %w", err)
+	}
+	if _, err := s.writer.ExecContext(ctx,
+		`UPDATE actions SET status = ? WHERE status IN (?, ?)`,
+		string(triagearr.ActionInterrupted), string(triagearr.ActionPending), string(triagearr.ActionRunning)); err != nil {
+		return 0, fmt.Errorf("closing interrupted actions: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	return int(n), nil

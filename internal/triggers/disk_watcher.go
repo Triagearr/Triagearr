@@ -202,6 +202,12 @@ func (w *DiskWatcher) fire(ctx context.Context, snap triagearr.DiskUsage) error 
 		slog.Info("pressure already relieved, nothing to do", "free_pct", snap.FreePercent)
 		return nil
 	}
+	// "pending" until the Actor takes over, so a crash in between is noticed at
+	// the next startup.
+	status := "completed"
+	if live {
+		status = "pending"
+	}
 	run := triagearr.Run{
 		TriggeredBy:         triagearr.RunTriggerDiskPressure,
 		TriggeredAt:         w.now(),
@@ -210,7 +216,7 @@ func (w *DiskWatcher) fire(ctx context.Context, snap triagearr.DiskUsage) error 
 		TargetFreePct:       r.TargetFreePercent,
 		EstimatedFreedBytes: plan.EstimatedFreedBytes,
 		StopReason:          plan.StopReason,
-		Status:              "completed",
+		Status:              status,
 	}
 	id, err := w.Store.InsertRun(ctx, run)
 	if err != nil {
