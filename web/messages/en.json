@@ -314,6 +314,7 @@
   "actions_none_recorded": "No actions recorded for this run.",
   "actions_audit_btn": "audit",
   "actions_live_in_progress": "Live run in progress",
+  "actions_live_unavailable": "live runs need an enabled torrent client with \"Delete files\" on (Settings → Torrent connections)",
   "actions_no_run_in_flight": "No run in flight",
   "actions_plan_dry_run": "Plan dry-run",
   "actions_execute_live": "Execute live…",

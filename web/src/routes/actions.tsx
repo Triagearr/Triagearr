@@ -19,6 +19,7 @@ import { m } from "@/paraglide/messages";
 function triggerErrorMessage(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 409) return `${m.actions_trigger_failed()} — ${m.actions_live_in_progress()}`;
+    if (err.status === 422) return `${m.actions_trigger_failed()} — ${m.actions_live_unavailable()}`;
     if (err.status === 400) return `${m.actions_trigger_failed()} — ${m.dash_no_volume_configured()}`;
   }
   return m.actions_trigger_failed();

@@ -75,7 +75,7 @@ func (s *Server) handlePostRun(w http.ResponseWriter, r *http.Request) {
 	mode := triagearr.ResolveRunMode(eng.DaemonLive, triagearr.RunTriggerHTTP, req.Mode == "live")
 	live := mode == triagearr.RunModeLive
 	if live && eng.Actor == nil {
-		writeError(w, http.StatusConflict, "live runs need an enabled torrent client with delete_with_files on")
+		writeError(w, http.StatusUnprocessableEntity, "live runs need an enabled torrent client with delete_with_files on")
 		return
 	}
 

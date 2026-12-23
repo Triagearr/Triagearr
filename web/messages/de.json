@@ -314,6 +314,7 @@
   "actions_none_recorded": "Keine Aktionen für diesen Lauf aufgezeichnet.",
   "actions_audit_btn": "Audit",
   "actions_live_in_progress": "Echtlauf läuft",
+  "actions_live_unavailable": "Live-Läufe benötigen einen aktivierten Torrent-Client mit eingeschaltetem „Dateien löschen“ (Einstellungen → Torrent-Verbindungen)",
   "actions_no_run_in_flight": "Kein Lauf aktiv",
   "actions_plan_dry_run": "Probelauf planen",
   "actions_execute_live": "Echtlauf ausführen…",

@@ -171,7 +171,7 @@ func TestPostRun_LiveWithoutActor_Refused(t *testing.T) {
 	_, s, h := buildSrvWithDaemonLive(t, "", true)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, authedReq(http.MethodPost, "/api/v1/runs", `{"mode":"live"}`))
-	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	require.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
 	require.Contains(t, w.Body.String(), "delete_with_files")
 	runs, err := s.ListRuns(context.Background(), store.ListRunsOpts{})
 	require.NoError(t, err)

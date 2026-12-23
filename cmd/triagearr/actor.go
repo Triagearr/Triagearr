@@ -33,7 +33,7 @@ func clientExclusions(cfg *config.Config) func(triagearr.Torrent) []string {
 // errFilesKept refuses live runs when the operator asked to keep the files: a
 // deletion that keeps them frees nothing, and deleting them anyway would ignore
 // the setting.
-var errFilesKept = errors.New("live runs need delete_with_files on the torrent client (Settings → Torrent clients)")
+var errFilesKept = errors.New("live runs need delete_with_files on the torrent client (Settings → Torrent connections)")
 
 func newActor(cfg *config.Config, s *store.Store, qb *qbit.Client, reg *registry.Registry) (*actor.Actor, error) {
 	if !cfg.TorrentClients.Qbittorrent.DeleteWithFiles {

@@ -314,6 +314,7 @@
   "actions_none_recorded": "No se registraron acciones para esta ejecución.",
   "actions_audit_btn": "auditoría",
   "actions_live_in_progress": "Ejecución real en curso",
+  "actions_live_unavailable": "las ejecuciones reales requieren un cliente torrent activado con «Eliminar archivos» marcado (Ajustes → Conexiones torrent)",
   "actions_no_run_in_flight": "Ninguna ejecución en curso",
   "actions_plan_dry_run": "Planificar simulación",
   "actions_execute_live": "Ejecutar en real…",

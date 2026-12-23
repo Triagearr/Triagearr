@@ -141,7 +141,7 @@ Only the `qbittorrent` kind has a backend today; `transmission` / `deluge` /
 `rtorrent` are UI scaffolds ("coming soon") and are rejected by the daemon if
 enabled in YAML. Like `arrs`, this block is **seed-only (ADR-0025)** — it seeds
 the `torrent_client_connections` table on first boot, after which the DB is the
-source of truth and the connection is edited from Settings → Torrent clients.
+source of truth and the connection is edited from Settings → Torrent connections.
 
 ```yaml
 torrent_clients:

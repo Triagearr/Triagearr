@@ -314,6 +314,7 @@
   "actions_none_recorded": "Aucune action enregistrée pour cette exécution.",
   "actions_audit_btn": "audit",
   "actions_live_in_progress": "Exécution réelle en cours",
+  "actions_live_unavailable": "une exécution réelle demande un client torrent activé avec « Supprimer les fichiers » coché (Paramètres → Connexions torrent)",
   "actions_no_run_in_flight": "Aucune exécution en cours",
   "actions_plan_dry_run": "Planifier une simulation",
   "actions_execute_live": "Exécuter en réel…",
