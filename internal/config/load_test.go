@@ -32,6 +32,7 @@ volume:
 	require.Equal(t, 30*time.Minute, cfg.Polling.TorrentClientInterval)
 	require.Equal(t, time.Hour, cfg.Polling.ArrInterval)
 	require.Equal(t, 5*time.Minute, cfg.Polling.DiskInterval)
+	require.True(t, cfg.TorrentClients.Qbittorrent.DeleteWithFiles, "left out: same default as the web UI")
 }
 
 func TestLoad_EnvSubstitution(t *testing.T) {

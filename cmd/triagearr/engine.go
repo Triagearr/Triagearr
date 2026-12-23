@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/Triagearr/Triagearr/internal/actor"
@@ -126,15 +127,9 @@ func buildEngine(ctx context.Context, s *store.Store, cfg *config.Config, runLoc
 	// can happen anyway, so leave it nil.
 	var act *actor.Actor
 	if qb != nil {
-		act = actor.New(actor.Options{
-			Source:             s,
-			Client:             qb,
-			Deleter:            registryDeleter(reg),
-			Exclusions:         clientExclusions(cfg),
-			MaxDeletionsPerRun: cfg.Action.MaxDeletionsPerRun,
-			InterActionDelay:   cfg.Action.InterActionDelay,
-			AddImportExclusion: cfg.Action.AddImportExclusion,
-		})
+		if act, err = newActor(cfg, s, qb, reg); err != nil && daemonLive {
+			slog.Warn("mode is live but nothing will be deleted", "err", err)
+		}
 	}
 
 	// One dispatcher, shared by the disk-pressure trigger (run notifications)

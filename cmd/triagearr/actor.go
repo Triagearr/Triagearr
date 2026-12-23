@@ -30,28 +30,16 @@ func clientExclusions(cfg *config.Config) func(triagearr.Torrent) []string {
 	}
 }
 
-// buildActor constructs an Actor for one-shot CLI invocations. It mirrors
-// the lifecycle the daemon performs in buildEngine, but stays scoped to the
-// caller (no goroutines, no SIGHUP). Returns the qbit client too so callers
-// can keep it alive for the duration of Execute.
-func buildActor(cfg *config.Config, s *store.Store) (*actor.Actor, *qbit.Client, error) {
-	treg, err := torrentregistry.BuildFromConfig(cfg)
-	if err != nil {
-		return nil, nil, fmt.Errorf("building torrent client registry: %w", err)
+// errFilesKept refuses live runs when the operator asked to keep the files: a
+// deletion that keeps them frees nothing, and deleting them anyway would ignore
+// the setting.
+var errFilesKept = errors.New("live runs need delete_with_files on the torrent client (Settings → Torrent clients)")
+
+func newActor(cfg *config.Config, s *store.Store, qb *qbit.Client, reg *registry.Registry) (*actor.Actor, error) {
+	if !cfg.TorrentClients.Qbittorrent.DeleteWithFiles {
+		return nil, errFilesKept
 	}
-	active, ok := treg.Active()
-	if !ok {
-		return nil, nil, errors.New("a torrent client must be enabled to run --live actions")
-	}
-	qb, ok := active.(*qbit.Client)
-	if !ok {
-		return nil, nil, errors.New("only qbittorrent is supported as torrent client today")
-	}
-	reg, err := registry.BuildFromConfig(cfg)
-	if err != nil {
-		return nil, nil, fmt.Errorf("building registry: %w", err)
-	}
-	act := actor.New(actor.Options{
+	return actor.New(actor.Options{
 		Source:             s,
 		Client:             qb,
 		Deleter:            registryDeleter(reg),
@@ -59,6 +47,28 @@ func buildActor(cfg *config.Config, s *store.Store) (*actor.Actor, *qbit.Client,
 		MaxDeletionsPerRun: cfg.Action.MaxDeletionsPerRun,
 		InterActionDelay:   cfg.Action.InterActionDelay,
 		AddImportExclusion: cfg.Action.AddImportExclusion,
-	})
-	return act, qb, nil
+	}), nil
+}
+
+// buildActor constructs an Actor for one-shot CLI invocations. It mirrors
+// the lifecycle the daemon performs in buildEngine, but stays scoped to the
+// caller (no goroutines, no SIGHUP).
+func buildActor(cfg *config.Config, s *store.Store) (*actor.Actor, error) {
+	treg, err := torrentregistry.BuildFromConfig(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("building torrent client registry: %w", err)
+	}
+	active, ok := treg.Active()
+	if !ok {
+		return nil, errors.New("a torrent client must be enabled to run --live actions")
+	}
+	qb, ok := active.(*qbit.Client)
+	if !ok {
+		return nil, errors.New("only qbittorrent is supported as torrent client today")
+	}
+	reg, err := registry.BuildFromConfig(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("building registry: %w", err)
+	}
+	return newActor(cfg, s, qb, reg)
 }

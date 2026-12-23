@@ -106,7 +106,7 @@ func runAction(ctx context.Context, cmd *cli.Command) error {
 	// "completed" live run that deleted nothing.
 	var act *actor.Actor
 	if mode == triagearr.RunModeLive {
-		if act, _, err = buildActor(cfg, s); err != nil {
+		if act, err = buildActor(cfg, s); err != nil {
 			return err
 		}
 	}

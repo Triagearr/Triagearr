@@ -73,7 +73,11 @@ func (s *Server) handlePostRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mode := triagearr.ResolveRunMode(eng.DaemonLive, triagearr.RunTriggerHTTP, req.Mode == "live")
-	live := mode == triagearr.RunModeLive && eng.Actor != nil
+	live := mode == triagearr.RunModeLive
+	if live && eng.Actor == nil {
+		writeError(w, http.StatusConflict, "live runs need an enabled torrent client with delete_with_files on")
+		return
+	}
 
 	// A live run executes asynchronously (see executeRunAsync); reserve the
 	// single-run slot before planning so the plan can't be computed from the

@@ -94,6 +94,22 @@ func TestDiskWatcher_RetriesAfterLockReleased(t *testing.T) {
 	require.Equal(t, string(triagearr.RunModeLive), runs[0].Mode)
 }
 
+func TestDiskWatcher_LiveWithoutActorIsADryRun(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	clock := time.Now().UTC()
+	w := newWatcher(s, &clock)
+	w.DaemonLive = true
+	seedScoredTorrent(t, s, "a", "/data/dl", 5, 100)
+	seedDisk(t, s, 5)
+
+	require.NoError(t, w.tick(ctx, time.Hour))
+	runs, err := s.ListRuns(ctx, store.ListRunsOpts{})
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	require.Equal(t, string(triagearr.RunModeDryRun), runs[0].Mode)
+}
+
 func TestDiskWatcher_DryRunIgnoresRunLock(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()

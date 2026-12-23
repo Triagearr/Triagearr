@@ -151,7 +151,9 @@ func applyScoringDefaults(s *ScoringConfig) {
 // newBaseConfig carries the defaults that must be laid down before decoding,
 // because their zero value means something: a weight of 0 switches its factor off.
 func newBaseConfig() *Config {
-	return &Config{Scoring: ScoringConfig{Weights: ScoringWeights{
+	return &Config{TorrentClients: TorrentClientsConfig{Qbittorrent: TorrentClientInstanceConfig{
+		DeleteWithFiles: true,
+	}}, Scoring: ScoringConfig{Weights: ScoringWeights{
 		RatioObligationMet: defaultWeightRatioObl,
 		UploadVelocityInv:  defaultWeightVelocityInv,
 		AgeDays:            defaultWeightAgeDays,

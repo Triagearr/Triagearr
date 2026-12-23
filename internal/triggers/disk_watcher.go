@@ -172,7 +172,10 @@ func (w *DiskWatcher) fire(ctx context.Context, snap triagearr.DiskUsage) error 
 	// concurrent HTTP/CLI run blocks this fire cleanly instead of racing the
 	// destructive pipeline.
 	mode := triagearr.ResolveRunMode(w.DaemonLive, triagearr.RunTriggerDiskPressure, false)
-	live := mode == triagearr.RunModeLive && w.Actor != nil
+	if w.Actor == nil {
+		mode = triagearr.RunModeDryRun // nobody to delete anything: don't claim otherwise
+	}
+	live := mode == triagearr.RunModeLive
 	if live && w.RunLock != nil {
 		if !w.RunLock.TryAcquire() {
 			slog.Info("skipping pressure run, a live run is already in progress",

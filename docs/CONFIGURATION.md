@@ -153,7 +153,7 @@ torrent_clients:
     password: ""
     category_exclude: [keep, archive]
     tags_exclude: [forever, triagearr-keep]
-    delete_with_files: true    # when nlink==1, delete files via qbit
+    delete_with_files: true    # default. false = keep the files: live runs are refused
     timeout: 30s
 ```
 

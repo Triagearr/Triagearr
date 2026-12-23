@@ -165,14 +165,17 @@ func TestPostRun_RejectsUnknownFields(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, w.Code)
 }
 
-func TestPostRun_LiveBody_DaemonLive_ResolvesToLive(t *testing.T) {
-	_, _, h := buildSrvWithDaemonLive(t, "", true)
+// Without an Actor nothing can be deleted: refuse, rather than record a
+// completed live run that did nothing.
+func TestPostRun_LiveWithoutActor_Refused(t *testing.T) {
+	_, s, h := buildSrvWithDaemonLive(t, "", true)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, authedReq(http.MethodPost, "/api/v1/runs", `{"mode":"live"}`))
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	var body map[string]any
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-	require.Equal(t, "live", body["mode"])
+	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	require.Contains(t, w.Body.String(), "delete_with_files")
+	runs, err := s.ListRuns(context.Background(), store.ListRunsOpts{})
+	require.NoError(t, err)
+	require.Empty(t, runs)
 }
 
 func TestPostRun_NoModeBody_DaemonLive_StaysDryRun(t *testing.T) {
