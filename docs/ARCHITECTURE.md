@@ -85,17 +85,16 @@ The internal component breakdown below zooms *inside* the Triagearr box.
 ┌──────────────────────────────────────────────────────────────────┐
 │                          TRIAGEARR                                │
 │                                                                   │
-│   ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐         │
-│   │  Qbit    │  │  *arr    │  │ Maintainerr│ │  Disk    │         │
-│   │  Poller  │  │  Pollers │  │  Poller   │ │  Poller  │         │
-│   │          │  │ (Sonarr, │  │ (optional,│ │          │         │
-│   │          │  │  Radarr, │  │  read-only│ │          │         │
-│   │          │  │  Lidarr, │  │  in V2)   │ │          │         │
-│   │          │  │ Whisparr │  │           │ │          │         │
-│   │          │  │  v2/v3)  │  │           │ │          │         │
-│   └────┬─────┘  └────┬─────┘  └────┬─────┘ └────┬─────┘         │
-│        │             │              │             │              │
-│        ▼             ▼              ▼             ▼              │
+│   ┌──────────┐    ┌──────────┐    ┌──────────┐                   │
+│   │  Qbit    │    │  *arr    │    │  Disk    │                   │
+│   │  Poller  │    │  Pollers │    │  Poller  │                   │
+│   │          │    │ (Sonarr, │    │          │                   │
+│   │          │    │  Radarr, │    │          │                   │
+│   │          │    │ Whisparr │    │          │                   │
+│   │          │    │  v2/v3)  │    │          │                   │
+│   └────┬─────┘    └────┬─────┘    └────┬─────┘                   │
+│        │               │               │                         │
+│        ▼               ▼               ▼                         │
 │   ┌──────────────────────────────────────────────────────────┐  │
 │   │              Snapshot Store (SQLite, modernc)            │  │
 │   │ snapshots_raw · snapshots_daily · torrents · media       │  │
@@ -117,7 +116,6 @@ The internal component breakdown below zooms *inside* the Triagearr box.
 │                ┌────────────▼─────────────┐                      │
 │                │        Decider           │                      │
 │                │  Triggered by:           │                      │
-│                │   - schedule (cron)      │                      │
 │                │   - disk pressure        │                      │
 │                │   - manual API call      │                      │
 │                │  Selects top-K candidates│                      │
@@ -154,7 +152,6 @@ Every poller runs on its own configurable interval. Each tick produces structure
 - **qBit poller** → `snapshots_raw` (one row per active torrent: ratio, uploaded, seeders, leechers, state, last_activity)
 - **\*arr pollers** → `media` upsert (id, title, file paths, size, tags)
 - **Disk poller** → `disk_pressure` (the watched volume: total, used, free, percent)
-- **Maintainerr poller (V2, optional)** → `maintainerr_collections` snapshot (read-only mirror of what Maintainerr plans to delete)
 
 The pollers never block each other and never trigger actions. They are purely observational.
 
@@ -186,16 +183,15 @@ Scoring is **event-driven** (ADR-0020): a feeding poller (qbit, tracker, *arr) s
 
 The decider runs when any trigger fires:
 
-- **Cron**: scheduled run (default daily, e.g. `0 4 * * *`)
 - **Disk pressure**: when the watched volume's `free_percent < threshold`, the decider fires immediately
-- **Manual**: `POST /api/v1/runs` from the UI or CLI
+- **Manual**: from the dashboard, `POST /api/v1/runs` or `triagearr run --now`
 
 The decider:
 1. Loads the current scores
-2. Excludes torrents in HnR window, in `keep` lists, low-seeder protected, etc.
+2. Leaves out excluded and protected torrents, those with a negative score (HnR window, rare content), cross-seeds, and, in live mode, those whose *arr has `act: false`
 3. Sorts by score descending
-4. Selects top-K until target free space is reached (or `max_deletions_per_run` cap)
-5. Hands the candidate list to the Actor
+4. Selects from the top until the target free space is reached
+5. Hands the candidate list to the Actor, which stops at `max_deletions_per_run`
 
 ### 6. Action (the only destructive step)
 
@@ -231,7 +227,6 @@ Every action emits:
 - A `actions` row (structured: who, when, what, why, score breakdown, reversibility info)
 - An `audit_log` row (free-form with full context dump)
 - A notification — disk-pressure runs only, if configured (ADR-0021)
-- A `triagearr_actions_total{result="...",arr="..."}` Prometheus counter increment (V2)
 
 The dashboard renders these as a timeline.
 
@@ -251,7 +246,7 @@ type ArrInstance interface {
     HealthCheck(ctx context.Context) error
 }
 
-// FileDeleter is the OPTIONAL delete capability. The M5 Actor consumes this,
+// FileDeleter is the OPTIONAL delete capability. The Actor consumes this,
 // not ArrInstance — deletion is per library file (episodeFile/movieFile id),
 // never per media item. Stub clients omit it.
 type FileDeleter interface {
@@ -288,7 +283,7 @@ Concrete implementations live under `internal/clients/arr/{sonarr,radarr,lidarr,
 
 ## Storage schema
 
-The authoritative schema is the single embedded migration [`internal/store/migrations/0001_init.sql`](../internal/store/migrations/0001_init.sql) (the project is alpha — migrations are squashed into one baseline rather than kept additive, per the no-back-compat stance). Summary of the live tables:
+The authoritative schema is the single embedded migration [`internal/store/migrations/0001_init.sql`](../internal/store/migrations/0001_init.sql) (release candidates share this baseline; from 1.0 on, every schema change is an additive migration applied at startup). Summary of the live tables:
 
 | Table | Purpose | Estimated row count (500 torrents, 1y) |
 |---|---|---|
@@ -309,7 +304,7 @@ The authoritative schema is the single embedded migration [`internal/store/migra
 | `auth_users` / `auth_sessions` | Operator account and its sessions (ADR-0019, ADR-0034) | tiny |
 | `settings_overrides` | UI-managed config overrides (notifications, etc.) | small |
 
-`maintainerr_collections` is a V2 table and is **not** in the current schema. Tables use composite indexes for the time-range queries the dashboard issues.
+Tables use composite indexes for the time-range queries the dashboard issues.
 
 ## Process model
 
@@ -318,9 +313,9 @@ Single binary, single process, multiple goroutines:
 - 1 goroutine per poller (configurable interval)
 - 1 goroutine for the scorer loop (event-driven: re-scores on poller signals, debounced)
 - 1 goroutine for the downsampler (daily tick)
-- 1 goroutine for the decider (subscribes to triggers via channels)
-- 1 goroutine for the actor (consumes decisions via channel, processes serially to respect rate limits)
-- N goroutines for the HTTP server (chi handlers)
+- 1 goroutine for the disk-pressure watcher, which plans and executes its own runs
+- 1 goroutine per live run started over HTTP; a run lock lets only one live run delete at a time, command line included
+- N goroutines for the HTTP server
 
 A central `context.Context` is propagated everywhere; `SIGTERM` triggers graceful shutdown that lets the actor finish its current decision before exiting.
 
@@ -338,7 +333,7 @@ Consequence: infrastructure knobs read only at listener-build time — `http.bin
 
 Served on `127.0.0.1:9494` by default, routed by the stdlib `net/http.ServeMux` (Go 1.22 method-aware patterns + `{hash}` wildcards), middleware applied by handler-wrapping: `s.security(s.auth(s.runRateLimit(h)))`.
 
-**Authentication (ADR-0019, ADR-0034)** is a single operator account, not the old loopback/auth-mode model (removed in M6.1):
+**Authentication (ADR-0019, ADR-0034)** is a single operator account:
 
 - While `auth_users` is empty, `auth`-gated handlers answer 401 unless the request carries the `X-API-Key`; the dashboard shows the account creation form. With `http.external_auth: true` they are open instead (an authenticating proxy covers the whole host).
 - Once the account exists, every `auth`-gated handler requires **either** a session cookie (opaque, HttpOnly, SameSite=Lax, 7-day sliding TTL) **or** an `X-API-Key` header (constant-time-compared against the auto-generated key file). Programmatic clients keep using the header.
@@ -369,6 +364,7 @@ GET    /api/v1/torrents/categories                distinct categories
 GET    /api/v1/torrents/{hash}                    detail (trackers, links, score)
 GET    /api/v1/torrents/{hash}/snapshots ?since=720h
 PUT    /api/v1/torrents/{hash}/protected          sticky per-torrent protect toggle
+PUT    /api/v1/torrents/{hash}/candidate_boost    sticky "delete first" toggle (ADR-0030)
 GET    /api/v1/scores            ?limit=&include_excluded=
 
 # runs / actions
@@ -376,6 +372,7 @@ GET    /api/v1/runs/preview                       dry candidate preview (no run 
 POST   /api/v1/runs                               body: {mode:"live"|…}; 1/min/IP
 GET    /api/v1/runs              ?limit=
 GET    /api/v1/runs/{id}                          one run + items
+POST   /api/v1/runs/{id}/stop                     stop a live run after the current torrent
 GET    /api/v1/runs/{id}/actions                  actions for one run
 GET    /api/v1/actions           ?limit=&offset=   global timeline
 GET    /api/v1/actions/{id}                       one action + audit trail
@@ -389,9 +386,16 @@ POST   /api/v1/scoring/simulate                   replay scorer over archetype f
 GET    /api/v1/scoring/tracker-policies
 PUT|DELETE /api/v1/scoring/tracker-policies/{host}
 GET    /api/v1/arr-connections
+POST   /api/v1/arr-connections/test               check a connection without saving it
 PUT|DELETE /api/v1/arr-connections/{kind}
 GET    /api/v1/torrent-client-connections
+POST   /api/v1/torrent-client-connections/test
 PUT|DELETE /api/v1/torrent-client-connections/{kind}
+
+# notifications (ADR-0033)
+POST   /api/v1/notifications/test                 send a test message
+GET    /api/v1/notifications/catalogue            event kinds and severities
+GET    /api/v1/notifications/deliveries           recent attempts
 ```
 
 Every response carries the security header set (`Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy: ()`).
@@ -402,7 +406,6 @@ The React UI is served from the same binary via `embed.FS` (`web/web.go`): asset
 
 - Configuration file (mounted from disk; YAML edits picked up by `SIGHUP` via an in-place engine swap — ADR-0028 — except restart-only infra knobs like `http.bind`)
 - SQLite database file
-- Optional Prometheus scrape endpoint (`/metrics`, V2)
 
 That's it. No external state, no message queue, no Redis. Triagearr is intentionally a self-contained workhorse.
 

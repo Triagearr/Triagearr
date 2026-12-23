@@ -120,7 +120,7 @@ qbit_files     = qbit.Files(H)               # [f1, f2, ..., fN]
 arr_targets    = linker.ArrImports(H)        # [{instance, file_id, imported_path} ...]
                                               # — often < N (some files may NOT be *arr-imported)
 
-# Preflight — same sweep as T3.5, before anything irreversible
+# Preflight — same sweep as the nlink check below, before anything irreversible
 ceiling = 2 if arr_targets else 1             # torrent + *arr import
 if H unknown to qBit: ABORT; if any nlink(f) > ceiling: SKIP
 
@@ -132,7 +132,7 @@ for (instance, file_id) in arr_targets:
       thanks to the surviving torrent, so disk is untouched. *arr will just
       re-monitor and re-grab those episodes.)
 
-# T3.5 — per-file nlink check (not a single torrent-level stat)
+# Per-file nlink check (not a single torrent-level stat)
 # Paths coincide between containers per ADR-0023, no translation needed.
 for f in qbit_files:
   nlink = stat(f.path).nlink
@@ -161,7 +161,7 @@ If 9/10 files have `nlink=1` and a single file has `nlink=2` (cross-seed on just
 
 #### Audit log granularity
 
-The audit log records **per-file** outcomes (8 OK + 1 failed + 1 not-attempted), not just per-torrent ("aborted"). Case 4 is unreadable in post-mortem without that granularity — the schema must reflect this when M5 lands.
+The audit log records **per-file** outcomes (8 OK + 1 failed + 1 not-attempted), not just per-torrent ("aborted"). Case 4 is unreadable in post-mortem without that granularity.
 
 ### "Episodes only" deletions
 
@@ -187,7 +187,7 @@ Triagearr does not depend on `qbit_manage`. If the user removes it, Triagearr ke
 The `linker` and `actor` packages encode this logic. Key implementation choices:
 
 - **Linker is API-only** (ADR-0012): torrent↔arr-file is resolved via the *arr `history` endpoint, not filesystem inode comparison. The historical inode-mapper design (ADR-0010) is superseded.
-- **Atomic nlink check**: at action time (T3.5), between *arr delete and qbit delete, we `stat(path).Sys().(*syscall.Stat_t).Nlink`. Paths coincide across containers per ADR-0023, so no translation is needed. If the inode disappears mid-process, we treat that as "fine, someone else cleaned up."
+- **Atomic nlink check**: at action time, between *arr delete and qbit delete, we `stat(path).Sys().(*syscall.Stat_t).Nlink`. Paths coincide across containers per ADR-0023, so no translation is needed. If the inode disappears mid-process, we treat that as "fine, someone else cleaned up."
 - **Read-only mount of `/data`**: the container mounts media as read-only (`:ro`) — all destructive ops go through APIs, never raw filesystem writes. Safety belt against bugs.
 
 This logic is documented in [ADR-0003](adr/0003-arr-side-deletion.md) and [ADR-0005](adr/0005-self-contained-pipeline.md).

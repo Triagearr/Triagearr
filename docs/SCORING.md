@@ -19,9 +19,9 @@ The rest of this document is the full model: every factor, its gates, and worked
 ## Goals of the scoring system
 
 1. **Auditable**: every score must be explainable. Each contributing factor is persisted alongside the final value.
-2. **Tunable**: the global factor weights live in `scoring.weights` (YAML); the per-tracker policy and rare-content default live in the database and are edited from the UI (ADR-0026). A user can shift the tradeoff between "be aggressive" and "be conservative" without touching code, and the policy half without even a restart.
+2. **Tunable**: the global factor weights live in `scoring.weights` (YAML, or Settings → Scoring); the per-tracker policy and rare-content default live in the database and are edited from the UI (ADR-0026). A user can shift the tradeoff between "be aggressive" and "be conservative" without touching code, and neither half needs a restart.
 3. **Multi-criteria**: the decision is not based on a single signal. Ratio alone is insufficient (you'd prematurely delete useful seeds). Upload velocity alone is insufficient (you'd punish freshly added torrents). The combination is what makes Triagearr defensible.
-4. **Guard rails first**: certain conditions are near-vetoes. Rare-content protection and HnR-window protection use extreme weights (`-1000`) such that no realistic combination of bonuses can override them.
+4. **Guard rails first**: certain conditions are near-vetoes. Rare-content protection and HnR-window protection use extreme weights (`-1000` and `-10000`) such that no realistic combination of bonuses can override them.
 
 ## Inputs
 
@@ -31,7 +31,7 @@ For every torrent, the scorer reads:
 |---|---|---|
 | `torrents` (current) | category, tags, state, added_on, completion_on, private | exclusion filters, age, HnR, private gating |
 | `torrent_trackers` (current, ADR-0009) | tracker_host, status, last_checked | per-tracker policy, dead-tracker bonus, HnR degradation |
-| `snapshots_raw` (last 30d) | ratio, uploaded, seeders, leechers | velocity, swarm health |
+| `snapshots_raw` (kept 7d by default) | ratio, uploaded, seeders, leechers | velocity, swarm health |
 | `snapshots_daily` (last 365d) | aggregates | long-term trends |
 | `media` (joined via `arr_imports` per ADR-0012) | tags, *arr type, monitor status | exclusion filters |
 | `arr_connections` (ADR-0022) | per-kind tags_exclude | exclusion filters |
@@ -62,7 +62,7 @@ weight = scoring.weights.ratio_obligation_met   (default +50)
 
 Boolean, with two gates: **`private:true`** and **`any_tracker_alive`**. Public trackers don't enforce ratio (no account, no penalty), so the factor is inert on them. Symmetrically, when every tracker on a private torrent reports `status=4 (not_working)` the obligation has no counterparty to enforce it — the factor degrades to 0 (same logic as Factor 6's HnR degradation). For live-tracker private torrents, either we've met the tracker's stated requirements or we haven't. When unmet, this factor contributes 0 (not a penalty — penalty comes from other factors).
 
-**Effective policy** (ADR-0026). `effective_min_ratio` and `effective_min_seed_days` come from the `tracker_policies` table when an enabled row exists for the torrent's tracker host; otherwise they fall back to the `scoring_defaults` singleton (default `min_ratio = 1.0`, `min_seed_days = 30` — deliberately conservative so that an unconfigured tracker does *not* hand out the +50 for free). When a torrent has multiple trackers, the strictest-wins rule applies (max ratio, max seed_days). Policies are edited from the UI (Settings → Scoring), never from YAML.
+**Effective policy** (ADR-0026). `effective_min_ratio` and `effective_min_seed_days` come from the `tracker_policies` table when an enabled row exists for the torrent's tracker host; otherwise they fall back to the `scoring_defaults` singleton (default `min_ratio = 1.0`, `min_seed_days = 30` — deliberately conservative so that an unconfigured tracker does *not* hand out the +50 for free). When a torrent has multiple trackers, the strictest-wins rule applies (highest ratio, seed days and rare threshold). Policies are edited from the UI (Settings → Scoring), never from YAML.
 
 ### Factor 2 — Upload velocity (inverse)
 
@@ -147,7 +147,7 @@ A torrent whose every tracker has been unreachable for at least `tracker_dead_gr
 
 `first_seen_dead` is recorded the first tick a tracker reports `status=4`, preserved as long as the tracker stays in `not_working`, and cleared on recovery (ADR-0013). qBit does not expose this timestamp directly — verified against the live `torrents/trackers` API (fields: `url, status, tier, num_peers, num_seeds, num_leeches, num_downloaded, msg`, plus undocumented `min_announce`/`next_announce` which are *future* reannounce schedules) and the official WebUI-API docs. `last_checked` is rewritten every poll (default 6h) and therefore cannot be used to measure "sustained dead".
 
-**Seeding from an activity proxy (not `now`).** Because qBit carries no "tracker died at" timestamp, the first-observation tick would naively stamp `first_seen_dead = now` — making the grace clock measure *Triagearr's observation history* rather than the tracker's real death. The two diverge whenever Triagearr meets an already-dead tracker fresh: a torrent re-added or cross-seeded from content that has been dead for years would still have to "serve" a 7-day grace it factually outlived. (A wiped DB is the same situation applied to the whole library at once — relevant during alpha, where the schema is reset rather than migrated.) Instead, the alive→dead transition seeds `first_seen_dead` from `min(now, activity_proxy)`, where `activity_proxy = COALESCE(torrents.last_activity, completion_on, added_on)` (a single race-free read of the torrents row the poller already maintains). A torrent whose swarm went quiet months ago therefore qualifies on the first poll, while a torrent that was active moments ago (recent `last_activity`) still serves out the full grace when its tracker merely blips — preserving the anti-transient-outage guarantee. Seeding happens only on the transition; sustained-dead preservation and dead→alive→dead reset are unchanged.
+**Seeding from an activity proxy (not `now`).** Because qBit carries no "tracker died at" timestamp, the first-observation tick would naively stamp `first_seen_dead = now` — making the grace clock measure *Triagearr's observation history* rather than the tracker's real death. The two diverge whenever Triagearr meets an already-dead tracker fresh: a torrent re-added or cross-seeded from content that has been dead for years would still have to "serve" a 7-day grace it factually outlived. (A new database is the same situation applied to the whole library at once.) Instead, the alive→dead transition seeds `first_seen_dead` from `min(now, activity_proxy)`, where `activity_proxy = COALESCE(torrents.last_activity, completion_on, added_on)` (a single race-free read of the torrents row the poller already maintains). A torrent whose swarm went quiet months ago therefore qualifies on the first poll, while a torrent that was active moments ago (recent `last_activity`) still serves out the full grace when its tracker merely blips — preserving the anti-transient-outage guarantee. Seeding happens only on the transition; sustained-dead preservation and dead→alive→dead reset are unchanged.
 
 **Interaction with `seeders_low_guard`.** Factor 4 (`seeders_low_guard`) is gated on `any_tracker_alive`, so when every tracker is dead, the rare-content guard does not fire — `seeders=0` on a dead infrastructure is not evidence of rarity. This means dead-tracker torrents naturally surface as candidates (positive net score from age + velocity + dead_bonus), without needing per-tracker policy overrides. The HnR degradation in Factor 6 covers the "obligation" half (no counterparty to punish HnR); the present factor covers the "preference" half (these torrents bubble up the queue). Dead-tracker reaping is the **primary** Triagearr use case, not an opt-in escape hatch.
 
@@ -161,7 +161,6 @@ A torrent is marked excluded if it matches any of:
 | `torrent_client_connections` category_exclude category | `qbit_category:<cat>` |
 | `torrent_client_connections` tags_exclude tag | `qbit_tag:<tag>` |
 | Linked media has an `arr_connections` tags_exclude *arr tag | `arr_tag:<tag>` |
-| *arr media `monitored: false` AND user enabled "skip unmonitored" | `arr_unmonitored` |
 
 The scorer **still computes all factors** for excluded torrents (so the UI can surface "this would score +60 but is protected"). Exclusion is enforced by the Decider, which drops these torrents from the candidate set before action. No deletion can target an excluded torrent.
 
@@ -286,13 +285,13 @@ If we elect a cross-seeded torrent, deleting it frees **zero bytes** (the inode
 still has references), and the `Estimated freed bytes` advertised to the user
 is fiction. The Decider drops these candidates at election time using the
 periodically sampled `torrent_files.nlink` column (ADR-0023 makes the
-filesystem stat safe). The Actor's T3.5 step (`HARDLINK_TOPOLOGY.md`) remains
+filesystem stat safe). The Actor's hardlink re-check (`HARDLINK_TOPOLOGY.md`) remains
 the atomic safety net for the TOCTOU window between sampling and action.
 
 This is a **filter**, not a scoring factor — it does not enter the per-torrent
 score, it removes the candidate from the eligible set. Torrents with unsampled
 `nlink` (NULL, never visited by the files-poller) are conservatively kept in
-the eligible set; T3.5 still catches them at action time.
+the eligible set; the re-check still catches them at action time.
 
 So the score is **comparative, not absolute**. Two libraries with very different patterns will naturally calibrate themselves: in a library full of saturated public-tracker stuff, all scores will be high and the cutoff is meaningless; in a library of mostly private-tracker recent grabs, scores will cluster low and the cutoff naturally protects everything.
 

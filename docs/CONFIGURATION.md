@@ -16,7 +16,6 @@ arrs:                       # seed-only (ADR-0022); DB is source of truth after 
   whisparr_v3: { … }
 torrent_clients:            # seed-only (ADR-0025); keyed by client kind
   qbittorrent: { … }
-maintainerr: { … }          # optional, V2
 volume: { … }
 polling: { … }
 scoring: { … }              # global weights only; per-tracker policy lives in the DB (ADR-0026)
@@ -162,17 +161,6 @@ torrent_clients:
     timeout: 30s
 ```
 
-## `maintainerr` *(V2, optional)*
-
-**Not implemented**: this block and `polling.maintainerr_interval` are accepted and ignored. Planned: read-only mirroring of Maintainerr collections, used to (a) cross-check that Triagearr's verdict aligns with Maintainerr's plan, and (b) honor a media item's "scheduled to delete" status in Maintainerr by potentially fast-tracking it.
-
-```yaml
-maintainerr:
-  enabled: false
-  url: http://maintainerr:6246
-  api_key: ""                # optional; on internal Docker networks not required
-```
-
 ## `volume`
 
 The single volume Triagearr watches for disk pressure. Under the TRaSH-guides
@@ -203,7 +191,6 @@ polling:
   arr_interval: 1h
   arr_file_min_interval: 200ms   # spacing between per-file *arr calls (~5 req/s)
   disk_interval: 5m
-  maintainerr_interval: 1h
   tracker_interval: 6h           # ADR-0009 — refresh per-tracker status from qBit
   downsample_cron: "0 3 * * *"   # daily 3 AM, after most user activity
 ```
@@ -258,7 +245,7 @@ action:
 
 Retry (3 attempts, exponential backoff + jitter, ~10s budget) is built in and not
 configurable. Cross-seed safety is also not a config knob: the Decider drops
-candidates with `nlink > 2` and the Actor's T3.5 `nlink_check` aborts/skips a
+candidates with `nlink > 2` and the Actor's `nlink_check` aborts/skips a
 delete if a sibling survives (see [HARDLINK_TOPOLOGY.md](HARDLINK_TOPOLOGY.md) and
 [SCORING.md](SCORING.md#cross-seed-pre-filter-nlink--2)).
 

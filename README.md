@@ -50,10 +50,10 @@ simply the first torrent client.
 | Role | Supported today | Planned / scaffolded |
 |---|---|---|
 | **\*arr media managers** | Sonarr, Radarr, Whisparr v2/v3 | Lidarr *(interface stub — not functional yet)* |
-| **Torrent clients** | qBittorrent | Transmission, Deluge, rTorrent *(UI placeholders, no backend yet)* |
+| **Torrent clients** | qBittorrent | Transmission, Deluge, rTorrent *(interface ready, no backend yet)* |
 | **Notifications** | Telegram, Discord, Slack, ntfy, email, signed JSON webhook | Pushover *(post-1.0)* |
 
-See [`docs/ROADMAP.md`](docs/ROADMAP.md) for sequencing. Adding a backend means
+See [`docs/ROADMAP.md`](docs/ROADMAP.md) for what may come next. Adding a backend means
 implementing one Go interface (`ArrInstance`/`FileDeleter`, `TorrentClient`, or
 `Notifier`) — the rest of the daemon is integration-agnostic.
 
@@ -113,7 +113,7 @@ An **operator account** is created on the first visit ([ADR-0034](docs/adr/0034-
 | [docs/HARDLINK_TOPOLOGY.md](docs/HARDLINK_TOPOLOGY.md) | Why deletion happens *arr-side, with diagrams |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker, env vars, secrets, Traefik labels |
 | [docs/VERIFYING.md](docs/VERIFYING.md) | Verify signatures, SBOM & SLSA provenance |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones M0 → v1.0 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | What 1.0 does, ideas for later, non-goals |
 | [docs/adr/](docs/adr/) | Architectural Decision Records |
 
 ## Verify a release

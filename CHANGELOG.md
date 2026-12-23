@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Coming from a version older than 1.0.0-rc3, start with a new database**: the older ones are not upgraded.
+
+### Changed
+
+- Web: sizes read KiB, MiB, GiB and TiB, which is what they always measured, and numbers follow the language. A torrent's score has the same colour everywhere: green when nothing may delete it, amber, then red for the first to go.
+- Web: clearer on a phone, with larger touch targets, dialogs that always show their Close button, and the disk gauge and tracker list no longer cut off. Settings have readable names instead of configuration keys, and the light theme has more contrast.
+- Web: the torrent panel names each file held by an *arr.
+
+### Removed
+
+- `maintainerr` and `polling.maintainerr_interval`, which were accepted but never did anything. A config file that still has them loads with a warning.
+- Web: the tiles of applications that cannot be connected yet (Lidarr, Transmission, Deluge, rTorrent).
+
+### Fixed
+
+- **In live mode, torrents of an *arr with `act: false` no longer fill the plan.** They were elected, refused one by one, and elected again on the next run, so the disk could stay full while other torrents were deletable. Dry-run plans still show them.
+- **On a torrent with several trackers, the highest `rare_threshold` applies**, as the strictest rule promises. The lowest one did, which could let content go that one of the trackers considered rare.
+- Web: the notifications page says that lost and restored connections are notified too, and the dashboard no longer claims connections are polled every 30 seconds.
+- Documentation matches the code again: no scheduled trigger, the full list of endpoints, the exclusions that exist, and a roadmap for users.
+
 ## [1.0.0-rc8] - 2026-12-23
 
 ### Security

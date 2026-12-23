@@ -33,7 +33,7 @@ This document captures every dependency Triagearr commits to, the version pin, a
 | SQL ergonomics | `github.com/jmoiron/sqlx` | **v1.4.0** | std `database/sql` only |
 | Migrations | `embedded /store/migrations/*.sql` + runner | n/a | `goose`, `migrate` |
 
-**Why modernc/sqlite:** see [ADR-0002](adr/0002-sqlite-for-storage.md). Pure Go (no CGO), allowing `go install` to work universally and trivial cross-compile for QNAP. ncruces is a credible WASM-based alternative kept as fallback.
+**Why modernc/sqlite:** see [ADR-0002](adr/0002-sqlite-for-storage.md). Pure Go (no CGO), allowing `go install` to work universally and trivial cross-compile for a NAS. ncruces is a credible WASM-based alternative kept as fallback.
 
 **Why SQLite over KV stores or DuckDB:** our workload is hybrid (time-series + relational + audit). KV stores would force us to reimplement SQL on top. DuckDB excels at analytics but requires CGO and its tooling is less universally available on user hosts. Our scale (50-700 MB/year) sits 3 orders of magnitude below SQLite's pain threshold.
 
@@ -96,7 +96,7 @@ These are all `golang.org/x` packages — stdlib-adjacent, maintained by the Go 
 | Fonts | `@fontsource-variable/geist` + `geist-mono` | **5.3.x** | `geist` (pulls Next.js as a peer just to ship two woff2 files) |
 | Embedding | `embed.FS` (stdlib) | n/a | http.FileSystem from disk |
 
-**Why React 19 + shadcn:** ecosystem alignment (Sonarr, Radarr, Maintainerr, Bazarr are all React-based), the highest visual ceiling (shadcn produces "this looks professional" UIs with minimal effort), and the largest contributor pool. See [ADR-0008](adr/0008-react-shadcn-ui.md) and [ADR-0018](adr/0018-m6-frontend-stack.md) for the M6-era tightening.
+**Why React 19 + shadcn:** ecosystem alignment (Sonarr, Radarr, Maintainerr, Bazarr are all React-based), the highest visual ceiling (shadcn produces "this looks professional" UIs with minimal effort), and the largest contributor pool. See [ADR-0008](adr/0008-react-shadcn-ui.md) and [ADR-0018](adr/0018-m6-frontend-stack.md) for the exact choices.
 
 **Why bundled inside the Go binary:** zero second deployment, no CORS, single image to ship. The Vite build outputs to `web/dist/`, which `embed.FS` slurps into the binary.
 
@@ -106,7 +106,7 @@ These are all `golang.org/x` packages — stdlib-adjacent, maintained by the Go 
 |---|---|---|---|
 | Cron scheduler | `github.com/robfig/cron/v3` | **v3.0.1** | hand-rolled 5-field parser, `time.Ticker` 24 h |
 
-**Why robfig/cron/v3:** the downsampler (M2) and any future cron-driven jobs (M4 disk-pressure scan candidate) need time-of-day predictability. A 24 h `Ticker` drifts on every restart; a hand-rolled parser is ~200 LOC for a solved problem. robfig/cron/v3 is the de-facto Go cron lib (Caddy, Loki, k6). API is trivial, ship surface is small. See [ADR-0011](adr/0011-cron-library.md).
+**Why robfig/cron/v3:** the daily downsampler needs time-of-day predictability. A 24 h `Ticker` drifts on every restart; a hand-rolled parser is ~200 LOC for a solved problem. robfig/cron/v3 is the de-facto Go cron lib (Caddy, Loki, k6). API is trivial, ship surface is small. See [ADR-0011](adr/0011-cron-library.md).
 
 ## Testing
 
@@ -158,8 +158,7 @@ in-place engine swap (config, ADR-0028), watchexec build-gated restart (Go daemo
 ## Versioning policy
 
 - Triagearr follows **SemVer 2.0**.
-- `v0.x.y` while in alpha (M0 → M5). Breaking changes allowed without major bump but documented in CHANGELOG.
-- `v1.0.0` requires: full M8 completion, ≥70% test coverage on `scorer`/`linker`/`decider`/`actor`, two real-world users in production for ≥4 weeks.
+- From `v1.0.0`, a breaking change in the configuration, the API or the database takes a new major version.
 
 ## Dependency hygiene
 
