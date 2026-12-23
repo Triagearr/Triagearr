@@ -82,7 +82,7 @@ type effectivePolicy struct {
 
 // trackerPolicyFor returns the effective policy for a torrent's trackers.
 // When the torrent has multiple trackers, the strictest policy wins:
-// max(min_seed_days), max(min_ratio), min(rare_threshold). Missing or
+// max(min_seed_days), max(min_ratio), max(rare_threshold). Missing or
 // disabled tracker_policies rows fall back to the supplied defaults, so an
 // unconfigured tracker does not silently auto-pass Factor 1 (ADR-0026).
 func trackerPolicyFor(trackers []trackerView, defaults triagearr.ScoringDefaults, overrides map[string]triagearr.TrackerPolicy) effectivePolicy {
@@ -93,10 +93,8 @@ func trackerPolicyFor(trackers []trackerView, defaults triagearr.ScoringDefaults
 			RareThreshold: defaults.RareThreshold,
 		}
 	}
-	// Seed RareThreshold from the first tracker so the min-merge below starts
-	// from a real value: 0 is a legitimate threshold, not an "unset" sentinel.
-	out := effectivePolicy{RareThreshold: defaults.RareThreshold}
-	for i, t := range trackers {
+	var out effectivePolicy
+	for _, t := range trackers {
 		var perTracker effectivePolicy
 		if p, ok := overrides[t.Host]; ok && p.Enabled {
 			perTracker.MinRatio = p.MinRatio
@@ -119,7 +117,7 @@ func trackerPolicyFor(trackers []trackerView, defaults triagearr.ScoringDefaults
 		if perTracker.MinRatio > out.MinRatio {
 			out.MinRatio = perTracker.MinRatio
 		}
-		if i == 0 || perTracker.RareThreshold < out.RareThreshold {
+		if perTracker.RareThreshold > out.RareThreshold {
 			out.RareThreshold = perTracker.RareThreshold
 		}
 	}
@@ -135,7 +133,7 @@ func seedStart(t store.ScoringTorrent) time.Time {
 	return t.AddedOn
 }
 
-// evalFactors runs the seven factors in their canonical order. It is the single
+// evalFactors runs every factor in canonical order. It is the single
 // source of truth for which factors exist and how they are wired — both the
 // live scorer (scoreWithPrefetched) and the config simulator (Simulate) go
 // through here so the two can never drift.
@@ -287,7 +285,7 @@ func factorCandidateBoost(t store.ScoringTorrent, w float64) Factor {
 
 // evaluateExclusions tags a torrent with the reasons it should not be acted on.
 // Per the user's decision, the scorer still computes all factors for excluded
-// torrents (UI visibility); the Decider (M4) filters them out.
+// torrents (UI visibility); the Decider filters them out.
 func evaluateExclusions(t store.ScoringTorrent, linkedMedia []store.LinkedMedia, qb config.TorrentClientInstanceConfig, arrs config.ArrsConfig) []string {
 	// Pre-cap at the observed maximum (protected + category + per-tag + per-arr-tag),
 	// so the common case of zero or one reason doesn't trigger reallocations.

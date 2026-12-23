@@ -215,7 +215,7 @@ func TestTrackerPolicyFor_StrictestWins(t *testing.T) {
 	got := trackerPolicyFor([]trackerView{{Host: "a"}, {Host: "b"}}, defaults, overrides)
 	require.Equal(t, 14, got.MinSeedDays)
 	require.Equal(t, 1.0, got.MinRatio)
-	require.Equal(t, 2, got.RareThreshold, "min(rare_threshold) is strictest")
+	require.Equal(t, 5, got.RareThreshold, "a higher rare_threshold protects more")
 }
 
 func TestTrackerPolicyFor_DefaultsForUnconfiguredHost(t *testing.T) {
