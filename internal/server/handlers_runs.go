@@ -277,8 +277,8 @@ func buildResponse(r triagearr.Run, items []triagearr.RunItem) runResponse {
 }
 
 // buildRunItems maps deletion-plan items to their wire shape. The torrent name
-// rides on the item itself (set by the Decider, persisted in run_items per the
-// 0003 migration) so a reaped torrent still renders its title even after it has
+// rides on the item itself (set by the Decider, persisted in
+// run_items) so a reaped torrent still renders its title even after it has
 // left the torrents table. Shared by the persisted-run view and the preview.
 func buildRunItems(items []triagearr.RunItem) []runItemResponse {
 	out := make([]runItemResponse, 0, len(items))

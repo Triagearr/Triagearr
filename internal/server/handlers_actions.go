@@ -48,7 +48,7 @@ func (s *Server) handleListActions(w http.ResponseWriter, r *http.Request) {
 }
 
 // actionToView maps a persisted action to its wire shape. The torrent name is
-// read straight off the row (snapshotted at action time, 0003 migration) so a
+// read straight off the row (snapshotted at action time) so a
 // reaped torrent — already evicted from the torrents table — still shows its
 // title in the post-mortem.
 func actionToView(a triagearr.Action) actionView {

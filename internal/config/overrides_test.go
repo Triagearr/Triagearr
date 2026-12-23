@@ -51,7 +51,6 @@ polling:
   arr_file_min_interval: 200ms
   tracker_interval: 6h
   disk_interval: 5m
-  maintainerr_interval: 1h
   downsample_cron: "0 3 * * *"
 `
 
@@ -208,9 +207,9 @@ func TestLoad_ExternalAuth(t *testing.T) {
 }
 
 // Files written for an older release must keep loading.
-func TestLoad_RemovedCategoriesOnly(t *testing.T) {
+func TestLoad_RemovedSettings(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.yml")
-	require.NoError(t, os.WriteFile(p, []byte("volume:\n  path: /data\narrs:\n  sonarr:\n    categories_only: [\"tv-sonarr\"]\n    act: true\n"), 0o600))
+	require.NoError(t, os.WriteFile(p, []byte("volume:\n  path: /data\nmaintainerr:\n  enabled: false\npolling:\n  maintainerr_interval: 1h\narrs:\n  sonarr:\n    categories_only: [\"tv-sonarr\"]\n    act: true\n"), 0o600))
 	cfg, err := config.Load(p)
 	require.NoError(t, err)
 	require.True(t, cfg.Arrs.Sonarr.Act)

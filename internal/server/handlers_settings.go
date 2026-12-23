@@ -141,7 +141,6 @@ type pollingDTO struct {
 	TrackerInterval       string `json:"tracker_interval"`
 	DiskInterval          string `json:"disk_interval"`
 	HealthInterval        string `json:"health_interval"`
-	MaintainerrInterval   string `json:"maintainerr_interval"`
 	DownsampleCron        string `json:"downsample_cron"`
 }
 
@@ -178,7 +177,6 @@ func pollingToDTO(p config.PollingConfig) pollingDTO {
 		TrackerInterval:       p.TrackerInterval.String(),
 		DiskInterval:          p.DiskInterval.String(),
 		HealthInterval:        p.HealthInterval.String(),
-		MaintainerrInterval:   p.MaintainerrInterval.String(),
 		DownsampleCron:        p.DownsampleCron,
 	}
 }

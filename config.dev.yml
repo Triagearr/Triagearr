@@ -53,9 +53,6 @@ torrent_clients:
     tags_exclude: [triagearr-keep]
     delete_with_files: true
 
-maintainerr:
-  enabled: false
-
 volume:
   name: dev
   path: /tmp
@@ -68,7 +65,6 @@ volume:
     enabled: true
     threshold_free_percent: 15
     target_free_percent: 25
-    max_run_size_gb: 50
 
 polling:
   torrent_client_interval: 30s   # short intervals so the UI sees updates quickly
@@ -76,7 +72,6 @@ polling:
   arr_file_min_interval: 50ms
   tracker_interval: 1m
   disk_interval: 30s
-  maintainerr_interval: 1h
   downsample_cron: "0 3 * * *"
 
 scoring:

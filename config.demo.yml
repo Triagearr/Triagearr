@@ -59,9 +59,6 @@ torrent_clients:
     tags_exclude: [triagearr-keep]
     delete_with_files: true
 
-maintainerr:
-  enabled: false
-
 volume:
   name: dev
   path: /tmp
@@ -70,9 +67,6 @@ volume:
     enabled: true
     threshold_free_percent: 15
     target_free_percent: 25
-    # Large enough that the recorded run isn't capped mid-story; the decider
-    # stops on target_reached, not this ceiling.
-    max_run_size_gb: 500
 
 polling:
   # Short intervals so the recording sees the injected grab reflected in the
@@ -84,7 +78,6 @@ polling:
   arr_file_min_interval: 50ms
   tracker_interval: 5s
   disk_interval: 8s
-  maintainerr_interval: 1h
   downsample_cron: "0 3 * * *"
 
 scoring:

@@ -1,8 +1,7 @@
 // Package config loads and validates Triagearr's YAML configuration.
 //
-// The schema mirrors config.example.yml at the repository root. Only the
-// sections used by M1 (observation-only) are typed; sections owned by later
-// milestones are tolerated but not interpreted.
+// The schema mirrors config.example.yml at the repository root. Keys it
+// does not know are ignored.
 package config
 
 import "time"
@@ -16,8 +15,7 @@ const (
 	ModeLive   Mode = "live"
 )
 
-// Config is the typed top-level configuration. Fields not relevant to M1 are
-// intentionally omitted — they will be added when their owning milestone needs them.
+// Config is the typed top-level configuration.
 type Config struct {
 	Mode    Mode          `koanf:"mode"`
 	HTTP    HTTPConfig    `koanf:"http"`
@@ -133,7 +131,7 @@ type WebhookConfig struct {
 	ProviderRouting `koanf:",squash"`
 }
 
-// ActionConfig tunes the M5 Actor's destructive pipeline.
+// ActionConfig tunes the Actor's destructive pipeline.
 type ActionConfig struct {
 	// MaxDeletionsPerRun caps how many candidates a single run executes;
 	// zero means unlimited. Default 10.
@@ -148,7 +146,7 @@ type ActionConfig struct {
 	AddImportExclusion bool `koanf:"add_import_exclusion"`
 }
 
-// ScoringConfig drives the M3 scorer. Weights come from SCORING.md;
+// ScoringConfig drives the scorer. Weights come from SCORING.md;
 // HnR window weight is hard-coded (-10000) per the safety contract.
 //
 // Per-tracker policy and the rare-content default were moved out of YAML
@@ -331,8 +329,7 @@ type VolumeConfig struct {
 	DiskPressure DiskPressureConfig `koanf:"disk_pressure"`
 }
 
-// DiskPressureConfig is partially populated in M1 (only `enabled` is used by the
-// disk poller). The thresholds become live in M4.
+// DiskPressureConfig holds the thresholds that start a pressure run.
 type DiskPressureConfig struct {
 	Enabled              bool    `koanf:"enabled"`
 	ThresholdFreePercent float64 `koanf:"threshold_free_percent"`
@@ -347,7 +344,6 @@ type PollingConfig struct {
 	TrackerInterval       time.Duration `koanf:"tracker_interval"`
 	DiskInterval          time.Duration `koanf:"disk_interval"`
 	HealthInterval        time.Duration `koanf:"health_interval"`
-	MaintainerrInterval   time.Duration `koanf:"maintainerr_interval"`
 	DownsampleCron        string        `koanf:"downsample_cron"`
 }
 

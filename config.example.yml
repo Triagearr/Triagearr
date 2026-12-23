@@ -93,16 +93,6 @@ torrent_clients:
     delete_with_files: true      # false keeps the files: live runs are then refused
 
 # -----------------------------------------------------------------------------
-# Maintainerr (V2, optional)
-# -----------------------------------------------------------------------------
-# Read-only mirroring of Maintainerr collections so Triagearr can be aware of
-# what Maintainerr plans to delete. Not implemented yet: ignored.
-maintainerr:
-  enabled: false
-  url: http://maintainerr:6246
-  api_key: ""
-
-# -----------------------------------------------------------------------------
 # Volume to watch for disk pressure
 # -----------------------------------------------------------------------------
 # Triagearr watches exactly one volume (ADR-0024): the TRaSH shared data root.
@@ -128,7 +118,6 @@ polling:
   arr_file_min_interval: 200ms     # spacing between per-file *arr calls (~5 req/s)
   tracker_interval: 6h             # qBit tracker statuses (ADR-0009)
   disk_interval: 5m
-  maintainerr_interval: 1h
   downsample_cron: "0 3 * * *"     # daily 3 AM UTC
 
 # Per ADR-0012, mapping of qBit hashes to *arr files is derived from *arr's

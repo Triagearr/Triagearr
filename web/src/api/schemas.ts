@@ -336,7 +336,6 @@ export const PollingSettings = z.object({
   arr_file_min_interval: z.string().optional(),
   tracker_interval: z.string().optional(),
   disk_interval: z.string().optional(),
-  maintainerr_interval: z.string().optional(),
   downsample_cron: z.string().optional(),
 });
 export const VolumeDiskPressure = z.object({
