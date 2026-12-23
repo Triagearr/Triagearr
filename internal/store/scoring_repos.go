@@ -599,14 +599,17 @@ func (s *Store) ListScores(ctx context.Context, opts ListScoresOpts) ([]ScoreRow
 	return rows, nil
 }
 
-// HashesWithArrImports returns the set of download_id hashes that have at
-// least one row in arr_imports. Used by the Decider to distinguish qbit-only
+// HashesWithArrImports returns the set of download_id hashes with at least one
+// imported file the *arr still holds, the same join as LinksByHash: an import
+// whose file was upgraded or removed no longer accounts for a hardlink. Used by the Decider to distinguish qbit-only
 // torrents (no *arr hardlink partner) from arr-managed ones when applying
 // the nlink cross-seed pre-filter.
 func (s *Store) HashesWithArrImports(ctx context.Context) (map[triagearr.Hash]struct{}, error) {
 	var hashes []string
 	if err := s.reader.SelectContext(ctx, &hashes,
-		`SELECT DISTINCT LOWER(download_id) FROM arr_imports`,
+		`SELECT DISTINCT LOWER(ai.download_id)
+		 FROM arr_imports ai
+		 JOIN media_files mf ON mf.arr_type = ai.arr_type AND mf.file_id = ai.file_id`,
 	); err != nil {
 		return nil, fmt.Errorf("listing arr_imports hashes: %w", err)
 	}

@@ -184,6 +184,8 @@ type TorrentBasic struct {
 	// state at the latest snapshot ("" when none).
 	LastSeen time.Time `db:"last_seen"`
 	State    string    `db:"state"`
+	// Protected is the operator's flag itself, not the scorer's copy of it.
+	Protected bool `db:"protected"`
 }
 
 // ListTorrentsBasic returns every torrent in the store, slim columns only.
@@ -191,7 +193,7 @@ type TorrentBasic struct {
 func (s *Store) ListTorrentsBasic(ctx context.Context) ([]TorrentBasic, error) {
 	var rows []TorrentBasic
 	if err := s.reader.SelectContext(ctx, &rows, `
-		SELECT t.hash, t.save_path, t.size, t.last_seen,
+		SELECT t.hash, t.save_path, t.size, t.last_seen, t.protected,
 		       COALESCE((SELECT s.state FROM snapshots_raw s
 		                 WHERE s.torrent_hash = t.hash ORDER BY s.ts DESC LIMIT 1), '') AS state
 		FROM torrents t

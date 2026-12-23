@@ -36,7 +36,7 @@ type Source interface {
 	// atomically at action time.
 	MaxNlinkByHashes(ctx context.Context, hashes []triagearr.Hash) (map[triagearr.Hash]int64, error)
 	// HashesWithArrImports returns the set of hashes that have at least one
-	// arr_imports row. Drives the qbit-only nlink ceiling (Finding 6).
+	// imported file still held by an *arr. Drives the qbit-only nlink ceiling (Finding 6).
 	HashesWithArrImports(ctx context.Context) (map[triagearr.Hash]struct{}, error)
 }
 
@@ -120,7 +120,9 @@ func (d *Decider) Plan(ctx context.Context, v Volume) (RunPlan, error) {
 		}
 	}
 	for _, t := range torrents {
-		if lastPoll.Sub(t.LastSeen) > lastSeenTolerance || isDownloading(t.State) {
+		// Protected is read here, not only through the score: a scoring pass that
+		// started before the click can write back an unprotected verdict.
+		if t.Protected || lastPoll.Sub(t.LastSeen) > lastSeenTolerance || isDownloading(t.State) {
 			continue
 		}
 		byHash[t.Hash] = t

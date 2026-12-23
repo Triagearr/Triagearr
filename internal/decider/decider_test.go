@@ -177,6 +177,19 @@ func TestPlan_FiltersCrossSeed(t *testing.T) {
 	require.Equal(t, triagearr.Hash("c"), plan.Items[1].TorrentHash)
 }
 
+func TestPlan_ProtectedWinsOverStaleScore(t *testing.T) {
+	src := &fakeSrc{
+		disk:   &triagearr.DiskUsage{TotalBytes: 1000, FreePercent: 0},
+		scores: []store.ScoreRow{{Hash: "kept", Score: 90, Excluded: false}},
+		torrents: []store.TorrentBasic{
+			{Hash: "kept", SavePath: "/data", Size: 1, Protected: true},
+		},
+	}
+	plan, err := decider.New(src).Plan(context.Background(), decider.Volume{Path: "/data", TargetFreePercent: 50})
+	require.NoError(t, err)
+	require.Empty(t, plan.Items)
+}
+
 func TestPlan_SkipsGhostsAndUnfinishedDownloads(t *testing.T) {
 	now := time.Now()
 	src := &fakeSrc{
