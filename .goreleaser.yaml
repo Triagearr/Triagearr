@@ -138,3 +138,5 @@ release:
     ## triagearr {{ .Tag }}
 
     Container image: `ghcr.io/triagearr/triagearr:{{ .Version }}`
+
+    **Read the [changelog](https://github.com/Triagearr/Triagearr/blob/{{ .Tag }}/CHANGELOG.md) before upgrading**: it lists breaking changes and what to do about them.
