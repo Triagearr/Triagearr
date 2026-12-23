@@ -62,7 +62,7 @@ sequenceDiagram
     participant T as Torrent client API
 
     D->>A: candidate (hash + arr_file_ids)
-    A->>T: list files (torrent still there?)
+    A->>T: torrent + files (still there, not protected, tagged or busy?)
     A->>FS: preflight stat → nlink ≤ 2? otherwise skip, nothing deleted
     A->>Arr: DELETE episodeFile/movieFile (deleteFiles=true)
     Arr-->>A: ok — *arr hardlink removed
@@ -202,7 +202,9 @@ The decider:
 For each candidate, the Actor performs an atomic sequence:
 
 ```
-0. preflight: the client still has the torrent and no file has more links than
+0. eligibility: the torrent is re-read from the client. Protected or excluded
+   since the plan, or downloading / moving / checking → skipped_excluded
+   preflight: the client still has the torrent and no file has more links than
    torrent + *arr import; otherwise stop here, before anything is deleted
 a. lookup arr_media_id → call *arr API: DELETE /api/v3/movie/{id}?deleteFiles=true
    (or equivalent for series/episode/album/...)
@@ -210,8 +212,8 @@ b. wait for *arr to confirm the file is gone
 c. stat the torrent's save path → check current nlink (paths coincide per ADR-0023)
 d. if nlink == 1 (only the torrent copy remains) → qbit delete with deleteFiles=true
    if nlink == 0 (file already gone, *arr removed both refs) → qbit delete metadata only
-   if nlink > 1 (cross-seed: another torrent shares the inode) → qbit delete without files,
-        log a warning; the other torrent keeps seeding
+   if nlink > 1 (cross-seed: another torrent shares the inode) → skipped_cross_seed,
+        the torrent stays in the client
 e. persist actions + audit_log atomically in SQLite
 f. for disk-pressure runs only, a post-action notification is dispatched (ADR-0021)
 ```
@@ -220,7 +222,6 @@ f. for disk-pressure runs only, a post-action notification is dispatched (ADR-00
 - Mode is `live` (else dry-run logs and exits)
 - Per-instance `act: true` for the relevant *arr
 - Rate limit not hit
-- Re-validates the torrent state is still consistent with the score (defense against race conditions)
 
 If `mode: dry-run`, steps (a)–(d) are skipped; only (e) records a "would-have-done" entry.
 

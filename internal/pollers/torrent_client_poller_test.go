@@ -25,6 +25,9 @@ func (f *fakeTorrentClient) ListTorrents(_ context.Context) ([]triagearr.Torrent
 func (f *fakeTorrentClient) TorrentFiles(_ context.Context, _ triagearr.Hash) ([]triagearr.TorrentFile, error) {
 	return nil, nil
 }
+func (f *fakeTorrentClient) Torrent(_ context.Context, _ triagearr.Hash) (triagearr.Torrent, error) {
+	return triagearr.Torrent{}, nil
+}
 func (f *fakeTorrentClient) ListTrackers(_ context.Context, _ triagearr.Hash) ([]triagearr.TrackerInfo, error) {
 	return nil, nil
 }

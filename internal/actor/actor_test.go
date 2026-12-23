@@ -31,6 +31,8 @@ type fakeSource struct {
 	linksErr error            // optional: error on LinksByHash
 	forgot   []triagearr.Hash // hashes evicted via ForgetTorrent
 
+	excluded map[triagearr.Hash]string // TorrentExclusion answers
+
 	stopReason string // set by MarkRunStopped
 }
 
@@ -108,8 +110,8 @@ func (f *fakeSource) LinksByHash(_ context.Context, hash triagearr.Hash) ([]tria
 	return f.links[hash], nil
 }
 
-func (f *fakeSource) TorrentSavePath(_ context.Context, _ triagearr.Hash) (string, error) {
-	return "/fake", nil
+func (f *fakeSource) TorrentExclusion(_ context.Context, h triagearr.Hash) (string, error) {
+	return f.excluded[h], nil
 }
 
 func (f *fakeSource) ForgetTorrent(_ context.Context, hash triagearr.Hash) error {
@@ -125,12 +127,22 @@ type fakeQbit struct {
 	mu         sync.Mutex
 	calls      []triagearr.Hash
 	files      map[triagearr.Hash][]triagearr.TorrentFile
-	failN      int   // first N calls fail with the given error
-	failErr    error // if nil, errors.New("boom") wrapped with ErrTransient when transient=true
-	filesFailN int   // first N TorrentFiles calls fail with filesErr
+	torrents   map[triagearr.Hash]triagearr.Torrent // overrides the default, idle torrent
+	failN      int                                  // first N calls fail with the given error
+	failErr    error                                // if nil, errors.New("boom") wrapped with ErrTransient when transient=true
+	filesFailN int                                  // first N TorrentFiles calls fail with filesErr
 	filesErr   error
 	filesCalls int
 	onDelete   func(h triagearr.Hash) // optional: fired after recording each Delete
+}
+
+func (q *fakeQbit) Torrent(_ context.Context, h triagearr.Hash) (triagearr.Torrent, error) {
+	if t, ok := q.torrents[h]; ok {
+		t.Hash = h
+		return t, nil
+	}
+	// A directory that exists: files missing from it are gone, not unmounted.
+	return triagearr.Torrent{Hash: h, SavePath: os.TempDir(), State: "stalledUP"}, nil
 }
 
 func (q *fakeQbit) TorrentFiles(_ context.Context, h triagearr.Hash) ([]triagearr.TorrentFile, error) {
@@ -520,7 +532,12 @@ func TestActor_T35_EnoentProceeds(t *testing.T) {
 		"h": {{Name: "ep01.mkv"}},
 	}}
 	d := newFakeDeleter("sonarr")
-	stat := func(_ string) (int64, int64, error) { return 0, 0, os.ErrNotExist }
+	stat := func(path string) (int64, int64, error) {
+		if path == os.TempDir() {
+			return 0, 2, nil
+		}
+		return 0, 0, os.ErrNotExist
+	}
 	a := actor.New(actor.Options{Source: src, Client: q, Deleter: resolverFor(d), Stat: stat})
 
 	require.NoError(t, a.Execute(context.Background(), 1))
@@ -579,6 +596,63 @@ func TestActor_Preflight_TorrentGone_KeepsLibraryFile(t *testing.T) {
 	require.Empty(t, d.calls, "no *arr delete once the torrent is known to be gone")
 	require.Empty(t, q.calls)
 	require.Equal(t, triagearr.ActionAbortedNlinkCheck, src.actions[1].Status)
+}
+
+// What the operator did after the plan was made wins over the plan.
+func TestActor_Recheck_KeepsWhatChangedSinceThePlan(t *testing.T) {
+	keep := func(t triagearr.Torrent) []string {
+		if t.Tags == "keep" {
+			return []string{"qbit_tag:keep"}
+		}
+		return nil
+	}
+	for name, tc := range map[string]struct {
+		excluded string
+		torrent  triagearr.Torrent
+		want     triagearr.ActionStatus
+		detail   string
+	}{
+		"protected":   {"triagearr_protected", triagearr.Torrent{}, triagearr.ActionSkippedExcluded, "triagearr_protected"},
+		"tagged":      {"", triagearr.Torrent{SavePath: os.TempDir(), Tags: "keep"}, triagearr.ActionSkippedExcluded, "qbit_tag:keep"},
+		"moving":      {"", triagearr.Torrent{SavePath: os.TempDir(), State: "moving"}, triagearr.ActionSkippedExcluded, "busy: moving"},
+		"downloading": {"", triagearr.Torrent{SavePath: os.TempDir(), State: "forcedDL"}, triagearr.ActionSkippedExcluded, "busy: forcedDL"},
+		"lost_mount":  {"", triagearr.Torrent{SavePath: "/nonexistent/mount"}, triagearr.ActionAbortedNlinkCheck, "/nonexistent/mount"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			items := []triagearr.RunItem{{Rank: 0, TorrentHash: "h", SizeBytes: 1000}}
+			src := newFakeSource(liveRun(items), items, map[triagearr.Hash][]triagearr.Link{
+				"h": {{ArrType: triagearr.ArrTypeRadarr, FileID: 1}},
+			})
+			src.excluded = map[triagearr.Hash]string{"h": tc.excluded}
+			q := &fakeQbit{torrents: map[triagearr.Hash]triagearr.Torrent{"h": tc.torrent}}
+			d := newFakeDeleter("radarr")
+			a := actor.New(actor.Options{Source: src, Client: q, Deleter: resolverFor(d), Exclusions: keep})
+
+			require.NoError(t, a.Execute(context.Background(), 1))
+			require.Empty(t, d.calls)
+			require.Empty(t, q.calls)
+			require.Equal(t, tc.want, src.actions[1].Status)
+			require.Len(t, src.audit[1], 1)
+			require.Contains(t, src.audit[1][0].Detail, tc.detail)
+		})
+	}
+}
+
+// The hardlinks are counted where the client says the files are now, not where
+// they were at the last poll.
+func TestActor_StatsTheCurrentSavePath(t *testing.T) {
+	items := []triagearr.RunItem{{Rank: 0, TorrentHash: "h", SizeBytes: 1000}}
+	src := newFakeSource(liveRun(items), items, nil)
+	q := &fakeQbit{torrents: map[triagearr.Hash]triagearr.Torrent{"h": {SavePath: "/data/moved", State: "stalledUP"}}}
+	stat := func(path string) (int64, int64, error) {
+		require.Equal(t, "/data/moved/file.mkv", path)
+		return 0, 2, nil // cross-seeded
+	}
+	a := actor.New(actor.Options{Source: src, Client: q, Deleter: resolverFor(), Stat: stat})
+
+	require.NoError(t, a.Execute(context.Background(), 1))
+	require.Empty(t, q.calls)
+	require.Equal(t, triagearr.ActionSkippedCrossSeed, src.actions[1].Status)
 }
 
 func TestActor_Preflight_CrossSeed_KeepsLibraryFile(t *testing.T) {

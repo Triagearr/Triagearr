@@ -282,14 +282,23 @@ func TestScoring_ListAndGet(t *testing.T) {
 	require.ErrorIs(t, err, sql.ErrNoRows)
 }
 
-func TestTorrentSavePathAndNames(t *testing.T) {
+func TestTorrentExclusionAndNames(t *testing.T) {
 	s := openTestStore(t)
 	seedTorrentsFixture(t, s)
 	ctx := context.Background()
 
-	sp, err := s.TorrentSavePath(ctx, "alpha")
+	reason, err := s.TorrentExclusion(ctx, "alpha")
 	require.NoError(t, err)
-	require.Equal(t, "/data/tv", sp)
+	require.Empty(t, reason)
+	reason, err = s.TorrentExclusion(ctx, "delta")
+	require.NoError(t, err)
+	require.Equal(t, "hnr_window", reason, "the scorer's verdict")
+	require.NoError(t, s.SetTorrentProtected(ctx, "alpha", true))
+	reason, err = s.TorrentExclusion(ctx, "alpha")
+	require.NoError(t, err)
+	require.Equal(t, "triagearr_protected", reason, "the flag counts before any rescore")
+	_, err = s.TorrentExclusion(ctx, "ghost")
+	require.ErrorIs(t, err, sql.ErrNoRows)
 
 	names, err := s.TorrentNamesByHashes(ctx, []triagearr.Hash{"alpha", "delta", "ghost"})
 	require.NoError(t, err)

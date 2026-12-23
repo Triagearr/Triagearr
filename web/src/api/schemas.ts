@@ -247,6 +247,7 @@ export const ActionStatus = z
     "aborted_arr_fail",
     "aborted_nlink_check",
     "skipped_cross_seed",
+    "skipped_excluded",
   ])
   .catch("pending");
 export type ActionStatusT = z.infer<typeof ActionStatus>;

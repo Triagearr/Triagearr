@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -60,8 +61,9 @@ type DeleteOpts struct {
 // sentinel via errors.Join so callers can detect it with errors.Is.
 var ErrTransient = errors.New("transient upstream failure")
 
-// ErrNotFound marks an upstream 404 on a DELETE. The goal state (file absent)
-// already holds, so the Actor records it and moves on instead of aborting.
+// ErrNotFound marks something the upstream doesn't know. On a DELETE the goal
+// state (file absent) already holds, so the Actor records it and moves on
+// instead of aborting.
 var ErrNotFound = errors.New("not found upstream")
 
 // ArrInstance is the contract every *arr client implements.
@@ -91,6 +93,14 @@ type Hash string
 
 // TorrentState mirrors qBit's state strings ("uploading", "stalledUP", ...).
 type TorrentState string
+
+// Busy reports whether the payload is incomplete or being worked on by the
+// client (stalledDL, metaDL, moving, checkingUP, ...): its files can't be
+// judged, let alone deleted.
+func (s TorrentState) Busy() bool {
+	return s == "downloading" || s == "allocating" || s == "moving" ||
+		strings.HasSuffix(string(s), "DL") || strings.HasPrefix(string(s), "checking")
+}
 
 // Torrent is the current state of a torrent as reported by qBit.
 type Torrent struct {
@@ -216,6 +226,8 @@ type TrackerPolicy struct {
 // Triagearr deployment.
 type TorrentClient interface {
 	ListTorrents(ctx context.Context) ([]Torrent, error)
+	// Torrent returns one torrent, or an error wrapping ErrNotFound.
+	Torrent(ctx context.Context, h Hash) (Torrent, error)
 	TorrentFiles(ctx context.Context, h Hash) ([]TorrentFile, error)
 	ListTrackers(ctx context.Context, h Hash) ([]TrackerInfo, error)
 	Delete(ctx context.Context, h Hash, opts DeleteOpts) error
@@ -333,6 +345,10 @@ const (
 	// without freeing disk. *arr deletes are NOT rolled back (see
 	// HARDLINK_TOPOLOGY.md case 4): nlink stays ≥1 thanks to the surviving peer.
 	ActionSkippedCrossSeed ActionStatus = "skipped_cross_seed"
+	// ActionSkippedExcluded: between the plan and its turn, the torrent was
+	// protected or excluded, or became busy (downloading, moving, checking).
+	// Nothing was deleted.
+	ActionSkippedExcluded ActionStatus = "skipped_excluded"
 )
 
 // Action is the persisted record of one destructive operation attempted by
@@ -354,9 +370,10 @@ type AuditStep string
 
 // Supported AuditStep values.
 const (
-	AuditStepArrDelete  AuditStep = "arr_delete"
-	AuditStepNlinkCheck AuditStep = "nlink_check"
-	AuditStepQbitDelete AuditStep = "qbit_delete"
+	AuditStepEligibility AuditStep = "eligibility"
+	AuditStepArrDelete   AuditStep = "arr_delete"
+	AuditStepNlinkCheck  AuditStep = "nlink_check"
+	AuditStepQbitDelete  AuditStep = "qbit_delete"
 )
 
 // AuditOutcome reports the result of one audited API call.

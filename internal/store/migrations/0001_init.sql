@@ -280,7 +280,7 @@ CREATE TABLE run_items (
 -- One row per candidate the actor attempts. started_at is indexed for the
 -- dashboard's global action timeline (ORDER BY started_at DESC).
 -- status enum: pending | running | succeeded | aborted_arr_fail
---            | aborted_nlink_check | failed_qbit | skipped_cross_seed
+--            | aborted_nlink_check | failed_qbit | skipped_cross_seed | skipped_excluded
 -- Source of truth: internal/triagearr/types.go ActionStatus.
 CREATE TABLE actions (
     id           INTEGER   PRIMARY KEY AUTOINCREMENT,

@@ -297,15 +297,7 @@ func evaluateExclusions(t store.ScoringTorrent, linkedMedia []store.LinkedMedia,
 		reasons = append(reasons, "triagearr_protected")
 	}
 
-	if t.Category != "" && containsFold(qb.CategoryExclude, t.Category) {
-		reasons = append(reasons, "qbit_category:"+t.Category)
-	}
-	torrentTags := splitTags(t.Tags)
-	for _, tag := range torrentTags {
-		if containsFold(qb.TagsExclude, tag) {
-			reasons = append(reasons, "qbit_tag:"+tag)
-		}
-	}
+	reasons = append(reasons, ClientExclusions(t.Category, t.Tags, qb)...)
 
 	arrIndex := indexArrTagsExclude(arrs)
 	for _, m := range linkedMedia {
@@ -320,6 +312,22 @@ func evaluateExclusions(t store.ScoringTorrent, linkedMedia []store.LinkedMedia,
 		}
 	}
 
+	return reasons
+}
+
+// ClientExclusions returns the reasons the torrent client's category and tag
+// filters exclude a torrent. Exported so the Actor can apply them to the
+// client's current answer rather than to the last poll.
+func ClientExclusions(category, tags string, qb config.TorrentClientInstanceConfig) []string {
+	var reasons []string
+	if category != "" && containsFold(qb.CategoryExclude, category) {
+		reasons = append(reasons, "qbit_category:"+category)
+	}
+	for _, tag := range splitTags(tags) {
+		if containsFold(qb.TagsExclude, tag) {
+			reasons = append(reasons, "qbit_tag:"+tag)
+		}
+	}
 	return reasons
 }
 

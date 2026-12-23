@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Vetoed torrents are never deleted.** A run that ran out of candidates went on to delete torrents with a negative score: inside their hit-and-run window, or too rare to lose. `docs/SCORING.md` always said otherwise.
+- **Each torrent is checked again right before its deletion.** One protected, tagged, categorised as excluded, moved or re-checked since the plan (up to a polling interval ago) was still deleted. It is now left alone and reported as "Skipped (excluded)", hardlinks are counted at its current save path, and a save path that has vanished (lost mount) stops the deletion.
 - The disk is measured again when a run is planned. Two runs close together both planned against the same old sample and freed the same gap twice. A live HTTP run also takes the run lock before planning.
 - Protecting a torrent during a scoring pass could be undone until the next pass.
 - Cross-seeded torrents whose library file had since been upgraded were elected, then refused, on every run.

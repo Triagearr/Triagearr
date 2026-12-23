@@ -21,10 +21,10 @@ func (it ReportItem) Succeeded() bool {
 }
 
 // hardFailed reports whether the item failed in a way that counts against the
-// run outcome. A cross-seed skip is benign (the torrent was intentionally left
-// because siblings still hardlink it) and is excluded from the failure tally.
+// run outcome. Skips are benign (the torrent was intentionally left: siblings
+// still hardlink it, or it was excluded since the plan) and don't count.
 func (it ReportItem) hardFailed() bool {
-	return !it.Succeeded() && it.Status != triagearr.ActionSkippedCrossSeed
+	return !it.Succeeded() && it.Status != triagearr.ActionSkippedCrossSeed && it.Status != triagearr.ActionSkippedExcluded
 }
 
 // Report is the payload describing one executed disk-pressure run. Byte counts
@@ -273,6 +273,8 @@ func itemMark(s triagearr.ActionStatus) string {
 		return "failed: qbit"
 	case triagearr.ActionSkippedCrossSeed:
 		return "skipped: cross-seed"
+	case triagearr.ActionSkippedExcluded:
+		return "skipped: excluded"
 	default:
 		return string(s)
 	}

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -267,16 +268,31 @@ func (s *Store) HashesWithoutTrackers(ctx context.Context) ([]triagearr.Hash, er
 	return out, nil
 }
 
-// TorrentSavePath returns the persisted save_path for a single torrent hash.
-// Used by the Actor's T3.5 step to build absolute paths from the per-file
-// qBit names. Returns the sql.ErrNoRows wrapped error when unknown.
-func (s *Store) TorrentSavePath(ctx context.Context, hash triagearr.Hash) (string, error) {
-	var sp string
-	if err := s.reader.GetContext(ctx, &sp,
-		`SELECT save_path FROM torrents WHERE hash = ?`, string(hash)); err != nil {
-		return "", fmt.Errorf("loading save_path for %s: %w", hash, err)
+// TorrentExclusion tells why a torrent must not be deleted right now, or ""
+// when nothing opposes it: the operator's own flag, then the scorer's verdict.
+// Unknown hashes return an error wrapping sql.ErrNoRows.
+func (s *Store) TorrentExclusion(ctx context.Context, hash triagearr.Hash) (string, error) {
+	var row struct {
+		Protected bool   `db:"protected"`
+		Excluded  bool   `db:"excluded"`
+		Reasons   string `db:"reasons"`
 	}
-	return sp, nil
+	if err := s.reader.GetContext(ctx, &row, `
+		SELECT t.protected, COALESCE(sc.excluded, 0) AS excluded,
+		       COALESCE(sc.exclusion_reasons, '') AS reasons
+		FROM torrents t
+		LEFT JOIN scores sc ON sc.torrent_hash = t.hash
+		WHERE t.hash = ?`, string(hash)); err != nil {
+		return "", fmt.Errorf("loading exclusion of %s: %w", hash, err)
+	}
+	switch {
+	case row.Protected:
+		return "triagearr_protected", nil
+	case row.Excluded:
+		return cmp.Or(row.Reasons, "excluded"), nil
+	default:
+		return "", nil
+	}
 }
 
 // TorrentNamesByHashes resolves display names for a set of torrent hashes.

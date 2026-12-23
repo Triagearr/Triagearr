@@ -11,6 +11,7 @@ export const statusClass: Record<ActionStatusT, string> = {
   aborted_arr_fail:    "badge-danger",
   aborted_nlink_check: "badge-danger",
   skipped_cross_seed:  "",
+  skipped_excluded:    "",
 };
 export const outcomeTone: Record<AuditOutcomeT, string> = {
   ok: "badge-success", failed: "badge-danger", skipped: "", not_attempted: "",
@@ -28,12 +29,14 @@ const actionStatusLabel: Record<ActionStatusT, () => string> = {
   aborted_arr_fail:    m.as_label_aborted_arr_fail,
   aborted_nlink_check: m.as_label_aborted_nlink_check,
   skipped_cross_seed:  m.as_label_skipped_cross_seed,
+  skipped_excluded:    m.as_label_skipped_excluded,
 };
 const actionStatusDesc: Partial<Record<ActionStatusT, () => string>> = {
   failed_qbit:         m.as_desc_failed_qbit,
   aborted_arr_fail:    m.as_desc_aborted_arr_fail,
   aborted_nlink_check: m.as_desc_aborted_nlink_check,
   skipped_cross_seed:  m.as_desc_skipped_cross_seed,
+  skipped_excluded:    m.as_desc_skipped_excluded,
 };
 const outcomeLabel: Record<AuditOutcomeT, () => string> = {
   ok: m.ao_label_ok, failed: m.ao_label_failed, skipped: m.ao_label_skipped, not_attempted: m.ao_label_not_attempted,
@@ -51,7 +54,7 @@ export const stopReasonLabel: Record<string, () => string> = {
   target_reached: m.sr_label_target_reached, no_more_candidates: m.sr_label_no_more_candidates, user_stopped: m.sr_label_user_stopped,
 };
 export const auditStepLabel: Record<string, () => string> = {
-  arr_delete: m.ast_label_arr_delete, nlink_check: m.ast_label_nlink_check, qbit_delete: m.ast_label_qbit_delete,
+  eligibility: m.ast_label_eligibility, arr_delete: m.ast_label_arr_delete, nlink_check: m.ast_label_nlink_check, qbit_delete: m.ast_label_qbit_delete,
 };
 export function labelOf(map: Record<string, () => string>, value: string): string {
   return (map[value] ?? (() => value || "—"))();

@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/Triagearr/Triagearr/internal/pollers"
@@ -42,19 +43,19 @@ type Source interface {
 	// store. Called only after a fully successful delete so a later run can't
 	// re-target a dead hash.
 	ForgetTorrent(ctx context.Context, hash triagearr.Hash) error
-	// TorrentSavePath fetches the volume-relative root for the torrent so the
-	// T3.5 step can resolve absolute file paths in Triagearr's namespace
-	// (ADR-0023).
-	TorrentSavePath(ctx context.Context, hash triagearr.Hash) (string, error)
+	// TorrentExclusion returns why the torrent must not be deleted (protected by
+	// the operator since the plan, excluded by the scorer), or "".
+	TorrentExclusion(ctx context.Context, hash triagearr.Hash) (string, error)
 }
 
-// TorrentClient is the download-client subset the Actor uses: enumerating the
-// torrent's files (for the T3.5 stat sweep) and the destructive whole-torrent
-// delete. Implemented by *qbit.Client today; any future client (Deluge, etc.)
+// TorrentClient is the download-client subset the Actor uses: the torrent's
+// current state, its files (for the T3.5 stat sweep) and the destructive
+// whole-torrent delete. Implemented by *qbit.Client today; any future client (Deluge, etc.)
 // must satisfy the same interface. Per ADR-0027 the Actor retries only its own
-// writes (Delete); reads (TorrentFiles) must self-retry transient failures
+// writes (Delete); reads must self-retry transient failures
 // inside the client, so the Actor calls them once.
 type TorrentClient interface {
+	Torrent(ctx context.Context, h triagearr.Hash) (triagearr.Torrent, error)
 	TorrentFiles(ctx context.Context, h triagearr.Hash) ([]triagearr.TorrentFile, error)
 	Delete(ctx context.Context, h triagearr.Hash, opts triagearr.DeleteOpts) error
 }
@@ -74,6 +75,9 @@ type Options struct {
 	// AddImportExclusion forwards to *arr — when true, deleted releases are
 	// added to the import exclusion list so *arr won't re-grab them.
 	AddImportExclusion bool
+	// Exclusions applies the configured category/tag filters to the client's
+	// current answer. Nil means no filter.
+	Exclusions func(t triagearr.Torrent) []string
 	// Stat is the T3.5 hardlink-count probe. nil falls back to
 	// pollers.DefaultStatNlink (Linux syscall.Stat_t). Tests inject a fake to
 	// drive nlink scenarios without touching the filesystem.
@@ -213,6 +217,18 @@ func (a *Actor) processCandidate(ctx context.Context, runID int64, item triagear
 		return fmt.Errorf("insert action: %w", err)
 	}
 
+	// The plan can be minutes old and the last client poll older still. Ask
+	// again: a torrent protected, tagged or moved since then must be honoured.
+	torrent, reason, err := a.recheck(ctx, item.TorrentHash)
+	if err != nil {
+		a.audit(ctx, actionID, triagearr.AuditStepEligibility, triagearr.AuditOutcomeFailed, "", 0, truncate(err.Error()))
+		return a.finish(ctx, actionID, triagearr.ActionAbortedNlinkCheck, 0, err)
+	}
+	if reason != "" {
+		a.audit(ctx, actionID, triagearr.AuditStepEligibility, triagearr.AuditOutcomeSkipped, "", 0, truncate(reason))
+		return a.finish(ctx, actionID, triagearr.ActionSkippedExcluded, 0, nil)
+	}
+
 	links, err := a.opts.Source.LinksByHash(ctx, item.TorrentHash)
 	if err != nil {
 		a.audit(ctx, actionID, triagearr.AuditStepArrDelete, triagearr.AuditOutcomeFailed, "", 0, fmt.Sprintf("resolving links: %v", err))
@@ -227,7 +243,7 @@ func (a *Actor) processCandidate(ctx context.Context, runID int64, item triagear
 	if len(links) > 0 {
 		ceiling = 2 // torrent + *arr import
 	}
-	if skip, err := a.checkNlink(ctx, actionID, item.TorrentHash, ceiling, false); err != nil {
+	if skip, err := a.checkNlink(ctx, actionID, torrent, ceiling, false); err != nil {
 		return a.finish(ctx, actionID, triagearr.ActionAbortedNlinkCheck, 0, err)
 	} else if skip {
 		return a.finish(ctx, actionID, triagearr.ActionSkippedCrossSeed, 0, nil)
@@ -244,7 +260,7 @@ func (a *Actor) processCandidate(ctx context.Context, runID int64, item triagear
 	// qBit delete would either free no disk (cross-seed) or break a peer.
 	// We abort the qBit step; *arr deletes are NOT rolled back — *arr will
 	// re-monitor and re-grab, and the surviving nlink protects the disk.
-	if skip, err := a.checkNlink(ctx, actionID, item.TorrentHash, 1, true); err != nil {
+	if skip, err := a.checkNlink(ctx, actionID, torrent, 1, true); err != nil {
 		// Distinct from ActionAbortedArrFail: fanoutArr already succeeded above,
 		// so blaming the *arr layer in the post-mortem would mislead the operator.
 		// The audit chain (AuditStepNlinkCheck failed) names the actual culprit.
@@ -276,6 +292,26 @@ func (a *Actor) processCandidate(ctx context.Context, runID int64, item triagear
 	return nil
 }
 
+// recheck returns the client's current view of the torrent and, when it must no
+// longer be deleted, the reason.
+func (a *Actor) recheck(ctx context.Context, hash triagearr.Hash) (triagearr.Torrent, string, error) {
+	reason, err := a.opts.Source.TorrentExclusion(ctx, hash)
+	if err != nil || reason != "" {
+		return triagearr.Torrent{}, reason, err
+	}
+	t, err := a.opts.Client.Torrent(ctx, hash)
+	if err != nil {
+		return triagearr.Torrent{}, "", fmt.Errorf("reading torrent %s: %w", hash, err)
+	}
+	if t.State.Busy() {
+		return t, "busy: " + string(t.State), nil
+	}
+	if a.opts.Exclusions != nil {
+		reason = strings.Join(a.opts.Exclusions(t), ",")
+	}
+	return t, reason, nil
+}
+
 // checkNlink stats every file of the torrent and reports skip=true as soon as
 // one has more than ceiling hardlinks. It runs twice: as a preflight (ceiling 2
 // when an *arr import holds the second link) and as T3.5 after the *arr deletes
@@ -286,13 +322,11 @@ func (a *Actor) processCandidate(ctx context.Context, runID int64, item triagear
 // (safe per ADR-0023).
 // ENOENT is not a conflict: someone (cleanup script, the user, a prior failed
 // run) already removed the inode — proceed with the qBit delete to keep state
-// consistent. A genuine FS error returns an err so the caller aborts the run.
-func (a *Actor) checkNlink(ctx context.Context, actionID int64, hash triagearr.Hash, ceiling int64, auditOK bool) (bool, error) {
-	savePath, err := a.opts.Source.TorrentSavePath(ctx, hash)
-	if err != nil {
-		a.audit(ctx, actionID, triagearr.AuditStepNlinkCheck, triagearr.AuditOutcomeFailed, "", 0, fmt.Sprintf("save_path: %v", err))
-		return false, fmt.Errorf("save_path %s: %w", hash, err)
-	}
+// consistent. Unless the save path itself is missing: that is a lost mount, and
+// "no file found" then proves nothing. A genuine FS error returns an err so the
+// caller aborts the candidate.
+func (a *Actor) checkNlink(ctx context.Context, actionID int64, t triagearr.Torrent, ceiling int64, auditOK bool) (bool, error) {
+	hash, savePath := t.Hash, t.SavePath
 	// The client self-retries transient read failures (ADR-0027), so this is a
 	// single call here.
 	files, err := a.opts.Client.TorrentFiles(ctx, hash)
@@ -324,6 +358,13 @@ func (a *Actor) checkNlink(ctx context.Context, actionID int64, hash triagearr.H
 			a.audit(ctx, actionID, triagearr.AuditStepNlinkCheck, triagearr.AuditOutcomeSkipped, "", 0,
 				truncate(fmt.Sprintf("nlink=%d %s", nlink, abs)))
 			return true, nil
+		}
+	}
+	if checked == 0 {
+		if _, _, err := a.opts.Stat(savePath); err != nil {
+			a.audit(ctx, actionID, triagearr.AuditStepNlinkCheck, triagearr.AuditOutcomeFailed, "", 0,
+				truncate(fmt.Sprintf("save path %s: %v", savePath, err)))
+			return false, fmt.Errorf("save path %s is not reachable: %w", savePath, err)
 		}
 	}
 	if auditOK {

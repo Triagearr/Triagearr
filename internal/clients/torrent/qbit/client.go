@@ -231,39 +231,57 @@ func (c *Client) ListTorrents(ctx context.Context) ([]triagearr.Torrent, error) 
 	}
 	out := make([]triagearr.Torrent, len(raw))
 	for i, t := range raw {
-		// qBit reports "num_seeds" as the count of *connected* seeds. The full
-		// swarm size (which is what the scorer cares about) is "num_complete".
-		seeders := t.NumComplete
-		if seeders == 0 {
-			seeders = t.NumSeeds
-		}
-		leechers := t.NumIncomplete
-		if leechers == 0 {
-			leechers = t.NumLeechs
-		}
-		var completion time.Time
-		if t.CompletionOn > 0 {
-			completion = time.Unix(t.CompletionOn, 0).UTC()
-		}
-		out[i] = triagearr.Torrent{
-			Hash:         triagearr.Hash(t.Hash),
-			Name:         t.Name,
-			Category:     t.Category,
-			SavePath:     t.SavePath,
-			Size:         t.Size,
-			AddedOn:      time.Unix(t.AddedOn, 0).UTC(),
-			CompletionOn: completion,
-			Ratio:        t.Ratio,
-			Uploaded:     t.Uploaded,
-			Seeders:      seeders,
-			Leechers:     leechers,
-			State:        triagearr.TorrentState(t.State),
-			LastActivity: time.Unix(t.LastActivity, 0).UTC(),
-			Private:      t.Private,
-			Tags:         t.Tags,
-		}
+		out[i] = t.toTorrent()
 	}
 	return out, nil
+}
+
+// Torrent returns the current state of one torrent.
+func (c *Client) Torrent(ctx context.Context, h triagearr.Hash) (triagearr.Torrent, error) {
+	var raw []torrentInfo
+	if err := c.getJSON(ctx, "/api/v2/torrents/info?hashes="+url.QueryEscape(string(h)), &raw); err != nil {
+		return triagearr.Torrent{}, err
+	}
+	for _, t := range raw {
+		if strings.EqualFold(t.Hash, string(h)) {
+			return t.toTorrent(), nil
+		}
+	}
+	return triagearr.Torrent{}, fmt.Errorf("qbit: torrent %s: %w", h, triagearr.ErrNotFound)
+}
+
+func (t torrentInfo) toTorrent() triagearr.Torrent {
+	// qBit reports "num_seeds" as the count of *connected* seeds. The full
+	// swarm size (which is what the scorer cares about) is "num_complete".
+	seeders := t.NumComplete
+	if seeders == 0 {
+		seeders = t.NumSeeds
+	}
+	leechers := t.NumIncomplete
+	if leechers == 0 {
+		leechers = t.NumLeechs
+	}
+	var completion time.Time
+	if t.CompletionOn > 0 {
+		completion = time.Unix(t.CompletionOn, 0).UTC()
+	}
+	return triagearr.Torrent{
+		Hash:         triagearr.Hash(t.Hash),
+		Name:         t.Name,
+		Category:     t.Category,
+		SavePath:     t.SavePath,
+		Size:         t.Size,
+		AddedOn:      time.Unix(t.AddedOn, 0).UTC(),
+		CompletionOn: completion,
+		Ratio:        t.Ratio,
+		Uploaded:     t.Uploaded,
+		Seeders:      seeders,
+		Leechers:     leechers,
+		State:        triagearr.TorrentState(t.State),
+		LastActivity: time.Unix(t.LastActivity, 0).UTC(),
+		Private:      t.Private,
+		Tags:         t.Tags,
+	}
 }
 
 type torrentFile struct {

@@ -9,6 +9,7 @@ import (
 	"github.com/Triagearr/Triagearr/internal/clients/torrent/qbit"
 	"github.com/Triagearr/Triagearr/internal/clients/torrent/torrentregistry"
 	"github.com/Triagearr/Triagearr/internal/config"
+	"github.com/Triagearr/Triagearr/internal/scorer"
 	"github.com/Triagearr/Triagearr/internal/store"
 	"github.com/Triagearr/Triagearr/internal/triagearr"
 )
@@ -18,6 +19,14 @@ import (
 func registryDeleter(reg *registry.Registry) actor.DeleterResolver {
 	return func(name string) (triagearr.FileDeleter, bool) {
 		return reg.Deleter(name)
+	}
+}
+
+// clientExclusions binds the torrent client's category and tag filters for the
+// Actor's last-moment re-check.
+func clientExclusions(cfg *config.Config) func(triagearr.Torrent) []string {
+	return func(t triagearr.Torrent) []string {
+		return scorer.ClientExclusions(t.Category, t.Tags, cfg.TorrentClients.Qbittorrent)
 	}
 }
 
@@ -46,6 +55,7 @@ func buildActor(cfg *config.Config, s *store.Store) (*actor.Actor, *qbit.Client,
 		Source:             s,
 		Client:             qb,
 		Deleter:            registryDeleter(reg),
+		Exclusions:         clientExclusions(cfg),
 		MaxDeletionsPerRun: cfg.Action.MaxDeletionsPerRun,
 		InterActionDelay:   cfg.Action.InterActionDelay,
 		AddImportExclusion: cfg.Action.AddImportExclusion,

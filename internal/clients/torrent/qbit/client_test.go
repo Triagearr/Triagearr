@@ -55,6 +55,27 @@ func TestListTorrents_NoAuthBypass(t *testing.T) {
 	require.Empty(t, tors[1].Tags)
 }
 
+func TestTorrent_ByHash(t *testing.T) {
+	srv := newServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("hashes") == "gone" {
+			_, _ = w.Write([]byte(`[]`))
+			return
+		}
+		_, _ = w.Write([]byte(`[{"hash":"other","save_path":"/no"},{"hash":"abc","save_path":"/dl","state":"moving","tags":"keep"}]`))
+	}))
+	c, err := qbit.New(qbit.Options{BaseURL: srv.URL})
+	require.NoError(t, err)
+
+	tor, err := c.Torrent(context.Background(), "abc")
+	require.NoError(t, err)
+	require.Equal(t, "/dl", tor.SavePath)
+	require.Equal(t, "keep", tor.Tags)
+	require.True(t, tor.State.Busy())
+
+	_, err = c.Torrent(context.Background(), "gone")
+	require.ErrorIs(t, err, triagearr.ErrNotFound)
+}
+
 func TestLogin_HappyPath(t *testing.T) {
 	var loginCount int
 	srv := newServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

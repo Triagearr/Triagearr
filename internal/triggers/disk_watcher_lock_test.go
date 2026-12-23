@@ -18,6 +18,9 @@ import (
 // methods are inert.
 type stubTorrentClient struct{}
 
+func (stubTorrentClient) Torrent(context.Context, triagearr.Hash) (triagearr.Torrent, error) {
+	return triagearr.Torrent{}, nil
+}
 func (stubTorrentClient) TorrentFiles(context.Context, triagearr.Hash) ([]triagearr.TorrentFile, error) {
 	return nil, nil
 }

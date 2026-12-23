@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"testing"
 	"time"
@@ -23,6 +24,10 @@ import (
 // release is closed, so a test can observe a live run while it is in flight and
 // fire a second (rejected) trigger against the held single-run slot.
 type blockingClient struct{ release chan struct{} }
+
+func (c *blockingClient) Torrent(_ context.Context, h triagearr.Hash) (triagearr.Torrent, error) {
+	return triagearr.Torrent{Hash: h, SavePath: os.TempDir()}, nil
+}
 
 func (c *blockingClient) TorrentFiles(ctx context.Context, _ triagearr.Hash) ([]triagearr.TorrentFile, error) {
 	select {

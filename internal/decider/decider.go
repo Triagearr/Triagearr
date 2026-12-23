@@ -49,12 +49,6 @@ const MaxAllowedNlink = 2
 // than that was missing from the latest listing.
 const lastSeenTolerance = 30 * time.Second
 
-// isDownloading reports whether a qBit state means the payload is incomplete
-// (downloading, stalledDL, metaDL, queuedDL, stoppedDL, forcedDL, ...).
-func isDownloading(state string) bool {
-	return state == "downloading" || state == "allocating" || strings.HasSuffix(state, "DL")
-}
-
 // RunPlan is the Decider's output: an ordered candidate list plus the volume
 // snapshot that justified it.
 type RunPlan struct {
@@ -146,7 +140,7 @@ func (d *Decider) Plan(ctx context.Context, v Volume) (RunPlan, error) {
 	for _, t := range torrents {
 		// Protected is read here, not only through the score: a scoring pass that
 		// started before the click can write back an unprotected verdict.
-		if t.Protected || lastPoll.Sub(t.LastSeen) > lastSeenTolerance || isDownloading(t.State) {
+		if t.Protected || lastPoll.Sub(t.LastSeen) > lastSeenTolerance || triagearr.TorrentState(t.State).Busy() {
 			continue
 		}
 		byHash[t.Hash] = t

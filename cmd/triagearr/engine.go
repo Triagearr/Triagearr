@@ -130,6 +130,7 @@ func buildEngine(ctx context.Context, s *store.Store, cfg *config.Config, runLoc
 			Source:             s,
 			Client:             qb,
 			Deleter:            registryDeleter(reg),
+			Exclusions:         clientExclusions(cfg),
 			MaxDeletionsPerRun: cfg.Action.MaxDeletionsPerRun,
 			InterActionDelay:   cfg.Action.InterActionDelay,
 			AddImportExclusion: cfg.Action.AddImportExclusion,
