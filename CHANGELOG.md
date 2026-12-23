@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-rc10] - 2026-12-23
+
 ### Fixed
 
 - **Two torrents seeding the same files from the same path are both left alone.** With no extra hardlink to give it away, one could be deleted with its files, which emptied the other, protected or inside its hit-and-run window as it may be. They are no longer elected, and are reported as "Skipped (cross-seed)" if the second one appears after the plan.
