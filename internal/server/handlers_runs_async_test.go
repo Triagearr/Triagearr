@@ -87,19 +87,19 @@ func newSrvWithActor(t *testing.T, bind string) (*server.Server, *store.Store, f
 // Stopping the daemon must not cut a deletion half-way: Start outlasts the
 // torrent in flight, whose run ends in a terminal state.
 func TestStart_WaitsForLiveRunOnShutdown(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ctx, shutdown := context.WithCancel(context.Background())
+	defer shutdown()
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	addr := ln.Addr().String()
 	require.NoError(t, ln.Close())
 	srv, s, release := newSrvWithActor(t, addr)
-	ctx, shutdown := context.WithCancel(context.Background())
-	defer shutdown()
 	stopped := make(chan error, 1)
 	go func() { stopped <- srv.Start(ctx) }()
 
 	// Over the wire, as in production: a run is bound to the context Start set.
 	require.Eventually(t, func() bool {
-		c, err := net.Dial("tcp", addr)
+		c, err := (&net.Dialer{}).DialContext(ctx, "tcp", addr)
 		return err == nil && c.Close() == nil
 	}, 3*time.Second, 10*time.Millisecond, "the server never listened")
 	req := authedReq(http.MethodPost, "http://"+addr+"/api/v1/runs", `{"mode":"live"}`)
