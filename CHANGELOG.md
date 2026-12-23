@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-rc7] - 2026-12-23
+
 ### Fixed
 
 - **Actor preflight.** The torrent's existence and its hardlink count are now checked *before* the *arr delete, not only after. A torrent gone from the client, or a cross-seed added since the last poll, no longer costs the library copy.
