@@ -23,33 +23,10 @@ func lastActivityArg(t triagearr.Torrent) any {
 
 // UpsertTorrent records (or refreshes) the current state of a torrent.
 func (s *Store) UpsertTorrent(ctx context.Context, t triagearr.Torrent) error {
-	now := time.Now().UTC()
-	var completion any
-	if !t.CompletionOn.IsZero() {
-		completion = ts(t.CompletionOn)
-	}
-	_, err := s.writer.ExecContext(ctx, `
-		INSERT INTO torrents(hash, name, category, save_path, size, added_on, completion_on, last_activity, private, tags, last_seen)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(hash) DO UPDATE SET
-			name=excluded.name,
-			category=excluded.category,
-			save_path=excluded.save_path,
-			size=excluded.size,
-			added_on=excluded.added_on,
-			completion_on=excluded.completion_on,
-			last_activity=excluded.last_activity,
-			private=excluded.private,
-			tags=excluded.tags,
-			last_seen=excluded.last_seen
-	`, string(t.Hash), t.Name, t.Category, t.SavePath, t.Size, ts(t.AddedOn), completion, lastActivityArg(t), t.Private, t.Tags, ts(now))
-	if err != nil {
-		return fmt.Errorf("upserting torrent %s: %w", t.Hash, err)
-	}
-	return nil
+	return s.UpsertTorrents(ctx, []triagearr.Torrent{t})
 }
 
-// UpsertTorrents batches UpsertTorrent for a whole qBit tick in a single
+// UpsertTorrents records (or refreshes) a whole qBit tick in a single
 // transaction with one prepared statement, removing per-row round-trips on the
 // hot polling path (~5k torrents per tick).
 func (s *Store) UpsertTorrents(ctx context.Context, torrents []triagearr.Torrent) error {
@@ -269,16 +246,19 @@ func (s *Store) HashesWithoutTrackers(ctx context.Context) ([]triagearr.Hash, er
 }
 
 // TorrentExclusion tells why a torrent must not be deleted right now, or ""
-// when nothing opposes it: the operator's own flag, then the scorer's verdict.
+// when nothing opposes it: the operator's own flag, then the scorer's verdict
+// (exclusion, or the negative score of a veto).
 // Unknown hashes return an error wrapping sql.ErrNoRows.
 func (s *Store) TorrentExclusion(ctx context.Context, hash triagearr.Hash) (string, error) {
 	var row struct {
 		Protected bool   `db:"protected"`
 		Excluded  bool   `db:"excluded"`
+		Vetoed    bool   `db:"vetoed"`
 		Reasons   string `db:"reasons"`
 	}
 	if err := s.reader.GetContext(ctx, &row, `
 		SELECT t.protected, COALESCE(sc.excluded, 0) AS excluded,
+		       COALESCE(sc.score < 0, 0) AS vetoed,
 		       COALESCE(sc.exclusion_reasons, '') AS reasons
 		FROM torrents t
 		LEFT JOIN scores sc ON sc.torrent_hash = t.hash
@@ -290,6 +270,8 @@ func (s *Store) TorrentExclusion(ctx context.Context, hash triagearr.Hash) (stri
 		return "triagearr_protected", nil
 	case row.Excluded:
 		return cmp.Or(row.Reasons, "excluded"), nil
+	case row.Vetoed:
+		return "vetoed by the scorer", nil
 	default:
 		return "", nil
 	}

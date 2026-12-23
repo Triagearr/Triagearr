@@ -325,7 +325,7 @@
   "as_desc_failed_qbit": "Die *arr-Löschungen waren erfolgreich, aber qBittorrent hat die Torrent-Löschung abgelehnt. Die Mediendateien wurden entfernt; der Torrent ist möglicherweise noch in qBit.",
   "as_desc_aborted_arr_fail": "Ein Löschaufruf an eine *arr-Instanz schlug fehl, daher wurde der Lauf vor qBittorrent gestoppt. Bereits in *arr gelöschte Dateien werden nicht wiederhergestellt — *arr überwacht erneut und lädt ggf. neu.",
   "as_desc_aborted_nlink_check": "Der Torrent oder seine Dateien konnten nicht geprüft werden (qBittorrent nicht erreichbar, Berechtigungen, E/A oder fehlender save_path), daher wurde er nicht weiter angetastet. Die Schritte unten zeigen, ob *arr-Löschungen bereits gelaufen waren.",
-  "as_desc_skipped_cross_seed": "Eine Datei ist noch per Hardlink mit einem anderen Torrent verbunden (Cross-Seed). Ein Löschen in qBittorrent würde keinen Speicher freigeben und den anderen Torrent beschädigen, daher übersprungen. *arr-Löschungen werden nicht zurückgenommen.",
+  "as_desc_skipped_cross_seed": "Eine Datei ist noch per Hardlink mit einem anderen Torrent verbunden oder wird von ihm geseedet (Cross-Seed). Ein Löschen in qBittorrent würde keinen Speicher freigeben und den anderen Torrent beschädigen, daher übersprungen. *arr-Löschungen werden nicht zurückgenommen.",
   "as_desc_skipped_excluded": "Seit der Planung wurde der Torrent geschützt oder ausgeschlossen, oder qBittorrent lädt, verschiebt oder prüft ihn gerade. Es wurde nichts gelöscht.",
   "as_desc_interrupted": "Triagearr wurde beendet, während dieser Torrent gelöscht wurde. Die Schritte unten zeigen, wie weit es kam; der Torrent wird beim nächsten Lauf neu bewertet.",
   "ao_label_ok": "OK",

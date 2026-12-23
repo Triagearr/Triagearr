@@ -157,15 +157,6 @@ export const VolumeView = z.object({
 export type VolumeViewT = z.infer<typeof VolumeView>;
 export const VolumeResponse = z.object({ volume: VolumeView });
 
-export const VolumeHistoryPoint = z.object({
-  ts: ts,
-  total_bytes: z.number(),
-  used_bytes: z.number(),
-  free_bytes: z.number(),
-  free_percent: z.number(),
-});
-export const VolumeHistory = z.object({ history: z.array(VolumeHistoryPoint) });
-
 export const ArrView = z.object({
   name: z.string(),
   type: z.string(),
@@ -297,7 +288,6 @@ export const ActionDetail = z.object({
 export const RunActionList = z.object({ actions: z.array(ActionView) });
 
 export const ScoreListItem = ScoreView.extend({ hash: z.string(), name: z.string() });
-export const ScoreList = z.object({ scores: z.array(ScoreListItem) });
 
 export const Summary = z.object({
   volume: VolumeView,
@@ -312,8 +302,6 @@ export const Summary = z.object({
   top_score: z.array(ScoreListItem).nullable(),
 });
 export type SummaryT = z.infer<typeof Summary>;
-
-export const ConfigShape = z.unknown();
 
 // Settings (editable overrides). The handler returns the effective values
 // for the whitelisted sections, the list of currently overridden keys, and

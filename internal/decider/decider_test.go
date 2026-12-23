@@ -19,6 +19,7 @@ type fakeSrc struct {
 	disk       *triagearr.DiskUsage
 	maxN       map[triagearr.Hash]int64
 	arrImports map[triagearr.Hash][]triagearr.ArrType
+	samePath   map[triagearr.Hash]bool
 }
 
 func (f *fakeSrc) ListScores(_ context.Context, _ store.ListScoresOpts) ([]store.ScoreRow, error) {
@@ -41,6 +42,9 @@ func (f *fakeSrc) MaxNlinkByHashes(_ context.Context, hashes []triagearr.Hash) (
 		}
 	}
 	return out, nil
+}
+func (f *fakeSrc) SharedPathHashes(context.Context, time.Time) (map[triagearr.Hash]bool, error) {
+	return f.samePath, nil
 }
 func (f *fakeSrc) ArrTypesByHash(_ context.Context) (map[triagearr.Hash][]triagearr.ArrType, error) {
 	return f.arrImports, nil
@@ -278,4 +282,25 @@ func TestPlan_SkipsTorrentsOfNonActableArrs(t *testing.T) {
 	require.Equal(t, triagearr.Hash("show"), plan.Items[0].TorrentHash)
 	require.Equal(t, triagearr.Hash("bare"), plan.Items[1].TorrentHash)
 	require.Equal(t, 2, plan.FilteredNotActable)
+}
+
+// Deleting one of two torrents on the same path would empty the other, which the
+// hardlink count (1) does not show.
+func TestPlan_SkipsTorrentsOnASharedPath(t *testing.T) {
+	const oneGiB = int64(1024 * 1024 * 1024)
+	src := &fakeSrc{
+		scores: []store.ScoreRow{{Hash: "a", Score: 100}, {Hash: "c", Score: 80}},
+		torrents: []store.TorrentBasic{
+			{Hash: "a", SavePath: "/data/x", Size: oneGiB},
+			{Hash: "c", SavePath: "/data/x", Size: oneGiB},
+		},
+		disk:     &triagearr.DiskUsage{TotalBytes: 100 * uint64(oneGiB), FreePercent: 5},
+		maxN:     map[triagearr.Hash]int64{"a": 1, "c": 1},
+		samePath: map[triagearr.Hash]bool{"a": true},
+	}
+	plan, err := decider.New(src).Plan(context.Background(), decider.Volume{Path: "/data", TargetFreePercent: 6})
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 1)
+	require.Equal(t, triagearr.Hash("c"), plan.Items[0].TorrentHash)
+	require.Equal(t, 1, plan.FilteredCrossSeed)
 }

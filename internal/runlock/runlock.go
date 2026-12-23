@@ -99,6 +99,16 @@ func (l *Lock) RequestStop(runID int64) bool {
 	return true
 }
 
+// StopActive cancels the armed run, whichever it is, as RequestStop does. No-op
+// when none is.
+func (l *Lock) StopActive() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.cancel != nil {
+		l.cancel()
+	}
+}
+
 // Release frees the slot. It must be called only after a successful TryAcquire.
 func (l *Lock) Release() {
 	l.mu.Lock()

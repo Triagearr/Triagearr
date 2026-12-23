@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Two torrents seeding the same files from the same path are both left alone.** With no extra hardlink to give it away, one could be deleted with its files, which emptied the other, protected or inside its hit-and-run window as it may be. They are no longer elected, and are reported as "Skipped (cross-seed)" if the second one appears after the plan.
+- **The library is no longer deleted for a torrent that is then kept.** In a pack where only some episodes were imported and another is cross-seeded, or when the *arr made a copy instead of a hardlink, the library files went first and the cross-seed was noticed afterwards. It is now noticed before anything is deleted.
+- **A reinstalled or restored *arr no longer loses unrelated titles.** It gives the same file IDs to other titles, which could then be deleted in place of the ones Triagearr remembered. A file that matches its import neither by name, folder nor size stops the deletion.
+- Switching to dry-run stops a live run started from the dashboard or the API after the torrent in progress. It used to go on to the end of its plan.
+- A torrent whose score turned negative (hit-and-run window, rare content) after the plan is skipped like an excluded one.
+
 ## [1.0.0-rc9] - 2026-12-23
 
 **Coming from a version older than 1.0.0-rc3, start with a new database**: the older ones are not upgraded.

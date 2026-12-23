@@ -91,6 +91,8 @@ If Triagearr decides to delete the media:
 
 In practice Triagearr sees this coming: it counts the links before touching anything, and `nlink > 2` (torrent + *arr) stops there, library copy included. The check above only matters when a link appears during the deletion. There is no setting to delete anyway.
 
+**Same path, no hardlink.** Two torrents can also seed the very same path (the same release added twice, on two trackers, with the same save path). The link count does not show it: `nlink` stays at 2. Triagearr compares the paths of the client's torrents, and leaves both alone (`skipped_cross_seed`): deleting one with its files would empty the other.
+
 **Recycle bin.** An *arr recycle bin on the same filesystem keeps a hardlink too: the *arr delete then only moves the file, the check above still finds `nlink == 2`, and the run frees nothing while the title leaves the library. Turn the recycle bin off, or put it on another filesystem, on the instances Triagearr may act on.
 
 ### Stale linking
@@ -123,6 +125,11 @@ arr_targets    = linker.ArrImports(H)        # [{instance, file_id, imported_pat
 # Preflight — same sweep as the nlink check below, before anything irreversible
 ceiling = 2 if arr_targets else 1             # torrent + *arr import
 if H unknown to qBit: ABORT; if any nlink(f) > ceiling: SKIP
+if another torrent has one of qbit_files at the same path: SKIP
+if more videos have nlink 2 than arr_targets are hardlinks: SKIP
+   (one of them has another holder: the *arr deletes would be for nothing)
+if an arr_target has neither the name nor the folder it was imported to, nor the
+   size of any torrent file: ABORT (file ID reused by a reinstalled *arr)
 
 # T3 — fan out *arr deletes (a 404 counts as deleted: the file is already gone)
 for (instance, file_id) in arr_targets:

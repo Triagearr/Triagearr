@@ -201,7 +201,8 @@ For each candidate, the Actor performs an atomic sequence:
 0. eligibility: the torrent is re-read from the client. Protected or excluded
    since the plan, or downloading / moving / checking → skipped_excluded
    preflight: the client still has the torrent and no file has more links than
-   torrent + *arr import; otherwise stop here, before anything is deleted
+   torrent + *arr import, or is seeded from the same path by another torrent;
+   otherwise stop here, before anything is deleted
 a. lookup arr_media_id → call *arr API: DELETE /api/v3/movie/{id}?deleteFiles=true
    (or equivalent for series/episode/album/...)
 b. wait for *arr to confirm the file is gone

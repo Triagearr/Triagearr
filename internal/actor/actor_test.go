@@ -132,8 +132,18 @@ type fakeQbit struct {
 	failErr    error                                // if nil, errors.New("boom") wrapped with ErrTransient when transient=true
 	filesFailN int                                  // first N TorrentFiles calls fail with filesErr
 	filesErr   error
+	listErr    error
 	filesCalls int
 	onDelete   func(h triagearr.Hash) // optional: fired after recording each Delete
+}
+
+func (q *fakeQbit) ListTorrents(context.Context) ([]triagearr.Torrent, error) {
+	out := make([]triagearr.Torrent, 0, len(q.torrents))
+	for h, t := range q.torrents {
+		t.Hash = h
+		out = append(out, t)
+	}
+	return out, q.listErr
 }
 
 func (q *fakeQbit) Torrent(_ context.Context, h triagearr.Hash) (triagearr.Torrent, error) {
@@ -698,4 +708,132 @@ func TestActor_ArrFileAlreadyGone_Continues(t *testing.T) {
 	require.Equal(t, []triagearr.Hash{"h"}, q.calls)
 	require.Equal(t, triagearr.ActionSucceeded, src.actions[1].Status)
 	require.Equal(t, "already gone", src.audit[1][0].Detail)
+}
+
+// Two torrents seeding the same path: nlink stays at torrent + *arr, yet deleting
+// one with its files empties the other.
+func TestActor_SamePathPeer_KeepsEverything(t *testing.T) {
+	const name = "Show.S01/e1.mkv"
+	for label, tc := range map[string]struct {
+		peer    triagearr.Torrent
+		file    string
+		listErr error
+		want    triagearr.ActionStatus
+	}{
+		"same_folder":       {triagearr.Torrent{SavePath: "/data/tv", ContentPath: "/data/tv/Show.S01"}, name, nil, triagearr.ActionSkippedCrossSeed},
+		"trailing_slash":    {triagearr.Torrent{SavePath: "/data/tv/", ContentPath: "/data/tv/Show.S01"}, name, nil, triagearr.ActionSkippedCrossSeed},
+		"nested_save_path":  {triagearr.Torrent{SavePath: "/data/tv/Show.S01", ContentPath: "/data/tv/Show.S01/e1.mkv"}, "e1.mkv", nil, triagearr.ActionSkippedCrossSeed},
+		"no_content_path":   {triagearr.Torrent{SavePath: "/data/tv"}, name, nil, triagearr.ActionSkippedCrossSeed},
+		"other_file":        {triagearr.Torrent{SavePath: "/data/tv", ContentPath: "/data/tv/Show.S01"}, "Show.S01/e2.mkv", nil, triagearr.ActionSucceeded},
+		"other_path":        {triagearr.Torrent{SavePath: "/data/cross", ContentPath: "/data/cross/Show.S01"}, name, nil, triagearr.ActionSucceeded},
+		"cannot_list_peers": {triagearr.Torrent{}, name, errors.New("HTTP 500"), triagearr.ActionAbortedNlinkCheck},
+	} {
+		t.Run(label, func(t *testing.T) {
+			items := []triagearr.RunItem{{TorrentHash: "h", SizeBytes: 1000}}
+			src := newFakeSource(liveRun(items), items, map[triagearr.Hash][]triagearr.Link{
+				"h": {{ArrType: triagearr.ArrTypeSonarr, FileID: 1}},
+			})
+			q := &fakeQbit{
+				listErr: tc.listErr,
+				torrents: map[triagearr.Hash]triagearr.Torrent{
+					"h":    {SavePath: "/data/tv", ContentPath: "/data/tv/Show.S01", State: "stalledUP"},
+					"peer": tc.peer,
+				},
+				files: map[triagearr.Hash][]triagearr.TorrentFile{"h": {{Name: name}}, "peer": {{Name: tc.file}}},
+			}
+			d := newFakeDeleter("sonarr")
+			stat := func(string) (int64, int64, error) { return 1000, int64(2 - len(d.calls)), nil }
+			a := actor.New(actor.Options{Source: src, Client: q, Deleter: resolverFor(d), Stat: stat})
+
+			require.NoError(t, a.Execute(context.Background(), 1))
+			require.Equal(t, tc.want, src.actions[1].Status)
+			if tc.want != triagearr.ActionSucceeded {
+				require.Empty(t, d.calls)
+				require.Empty(t, q.calls)
+			}
+		})
+	}
+}
+
+// A hardlink the *arr deletes cannot drop is known before them: the library must
+// not be deleted only to skip the torrent afterwards.
+func TestActor_Preflight_HardlinkNotFromArr_KeepsLibrary(t *testing.T) {
+	link := func(id int64, path string) triagearr.Link {
+		return triagearr.Link{ArrType: triagearr.ArrTypeSonarr, FileID: id, LivePath: path}
+	}
+	for name, tc := range map[string]struct {
+		links []triagearr.Link
+		nlink map[string]int64
+		want  triagearr.ActionStatus
+	}{
+		"second_episode_cross_seeded": {
+			[]triagearr.Link{link(1, "/lib/e1.mkv")},
+			map[string]int64{"e1.mkv": 2, "e2.mkv": 2}, triagearr.ActionSkippedCrossSeed,
+		},
+		"library_holds_a_copy": {
+			[]triagearr.Link{link(1, "/lib/copy.mkv")},
+			map[string]int64{"e1.mkv": 2, "e2.mkv": 1, "copy.mkv": 1}, triagearr.ActionSkippedCrossSeed,
+		},
+		"subtitles_follow_their_episode": {
+			[]triagearr.Link{link(1, "/lib/e1.mkv")},
+			map[string]int64{"e1.mkv": 2, "e2.mkv": 1, "e1.srt": 2}, triagearr.ActionSucceeded,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			items := []triagearr.RunItem{{TorrentHash: "h", SizeBytes: 1000}}
+			src := newFakeSource(liveRun(items), items, map[triagearr.Hash][]triagearr.Link{"h": tc.links})
+			q := &fakeQbit{files: map[triagearr.Hash][]triagearr.TorrentFile{
+				"h": {{Name: "e1.mkv"}, {Name: "e2.mkv"}, {Name: "e1.srt"}},
+			}}
+			d := newFakeDeleter("sonarr")
+			stat := func(path string) (int64, int64, error) {
+				if len(d.calls) > 0 {
+					return 1, 1, nil
+				}
+				return 1, max(tc.nlink[filepath.Base(path)], 1), nil
+			}
+			a := actor.New(actor.Options{Source: src, Client: q, Deleter: resolverFor(d), Stat: stat})
+
+			require.NoError(t, a.Execute(context.Background(), 1))
+			require.Equal(t, tc.want, src.actions[1].Status)
+			if tc.want != triagearr.ActionSucceeded {
+				require.Empty(t, d.calls)
+				require.Empty(t, q.calls)
+			}
+		})
+	}
+}
+
+// A reinstalled *arr hands out the same file IDs again, for other titles.
+func TestActor_ReusedFileID_KeepsTheOtherTitle(t *testing.T) {
+	const imported = "/lib/Old Movie (2001)/Old Movie.mkv"
+	for name, tc := range map[string]struct {
+		live string
+		size int64
+		want triagearr.ActionStatus
+	}{
+		"another_title":       {"/lib/New Movie (2024)/New Movie.mkv", 5, triagearr.ActionAbortedArrFail},
+		"renamed":             {"/lib/Old Movie (2001)/Old Movie [1080p].mkv", 5, triagearr.ActionSucceeded},
+		"library_moved":       {"/films/Old Movie (2001)/Old Movie.mkv", 5, triagearr.ActionSucceeded},
+		"renamed_and_moved":   {"/films/Old Movie/Old Movie [1080p].mkv", 1000, triagearr.ActionSucceeded},
+		"replaced_same_place": {imported, 5, triagearr.ActionSucceeded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			items := []triagearr.RunItem{{TorrentHash: "h", SizeBytes: 1000}}
+			src := newFakeSource(liveRun(items), items, map[triagearr.Hash][]triagearr.Link{
+				"h": {{ArrType: triagearr.ArrTypeRadarr, FileID: 12, ImportedPath: imported, LivePath: tc.live, Size: tc.size}},
+			})
+			q := &fakeQbit{files: map[triagearr.Hash][]triagearr.TorrentFile{"h": {{Name: "old.mkv", Size: 1000}}}}
+			d := newFakeDeleter("radarr")
+			stat := func(string) (int64, int64, error) { return 1000, int64(2 - len(d.calls)), nil }
+			a := actor.New(actor.Options{Source: src, Client: q, Deleter: resolverFor(d), Stat: stat})
+
+			require.NoError(t, a.Execute(context.Background(), 1))
+			require.Equal(t, tc.want, src.actions[1].Status)
+			if tc.want != triagearr.ActionSucceeded {
+				require.Empty(t, d.calls)
+				require.Empty(t, q.calls)
+			}
+		})
+	}
 }

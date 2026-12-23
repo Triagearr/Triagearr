@@ -325,7 +325,7 @@
   "as_desc_failed_qbit": "Las eliminaciones en *arr tuvieron éxito pero qBittorrent rechazó la eliminación del torrent. Los archivos multimedia se eliminaron; el torrent puede seguir en qBit.",
   "as_desc_aborted_arr_fail": "Una llamada de eliminación a una instancia *arr falló, así que la ejecución se detuvo antes de tocar qBittorrent. Los archivos ya eliminados en *arr no se restauran — *arr volverá a monitorizar y puede volver a descargar.",
   "as_desc_aborted_nlink_check": "No se pudo comprobar el torrent o sus archivos (qBittorrent inaccesible, permisos, E/S o save_path ausente), así que no se tocó más. Los pasos de abajo muestran si ya se habían ejecutado eliminaciones en *arr.",
-  "as_desc_skipped_cross_seed": "Un archivo sigue enlazado (hardlink) por otro torrent (cross-seed). Eliminarlo en qBittorrent no liberaría espacio y rompería el otro torrent, por lo que se omitió. Las eliminaciones en *arr no se revierten.",
+  "as_desc_skipped_cross_seed": "Un archivo sigue enlazado (hardlink) o compartido por otro torrent (cross-seed). Eliminarlo en qBittorrent no liberaría espacio y rompería el otro torrent, por lo que se omitió. Las eliminaciones en *arr no se revierten.",
   "as_desc_skipped_excluded": "Desde que se calculó el plan, el torrent se protegió o excluyó, o qBittorrent lo está descargando, moviendo o verificando. No se eliminó nada.",
   "as_desc_interrupted": "Triagearr se detuvo mientras eliminaba este torrent. Los pasos de abajo muestran hasta dónde llegó; el torrent se evaluará de nuevo en la próxima ejecución.",
   "ao_label_ok": "OK",

@@ -288,6 +288,9 @@ periodically sampled `torrent_files.nlink` column (ADR-0023 makes the
 filesystem stat safe). The Actor's hardlink re-check (`HARDLINK_TOPOLOGY.md`) remains
 the atomic safety net for the TOCTOU window between sampling and action.
 
+Torrents that seed a file from the same path as another torrent are dropped too:
+their `nlink` shows nothing, but deleting one empties the other.
+
 This is a **filter**, not a scoring factor — it does not enter the per-torrent
 score, it removes the candidate from the eligible set. Torrents with unsampled
 `nlink` (NULL, never visited by the files-poller) are conservatively kept in

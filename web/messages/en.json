@@ -325,7 +325,7 @@
   "as_desc_failed_qbit": "The *arr deletes succeeded but qBittorrent refused the torrent delete. The media files were removed; the torrent may still be in qBit.",
   "as_desc_aborted_arr_fail": "A delete call to an *arr instance failed, so the run stopped before touching qBittorrent. Files already deleted in *arr are not restored — *arr will re-monitor and may re-grab.",
   "as_desc_aborted_nlink_check": "The torrent or its files could not be checked (qBittorrent unreachable, permissions, I/O, or a missing save path), so the run left it alone. The steps below show whether *arr deletes had already run.",
-  "as_desc_skipped_cross_seed": "A file is still hardlinked by another torrent (cross-seed). Deleting it in qBittorrent would free no space and break the other torrent, so it was skipped. *arr deletes are not rolled back.",
+  "as_desc_skipped_cross_seed": "A file is still hardlinked or seeded by another torrent (cross-seed). Deleting it in qBittorrent would free no space and break the other torrent, so it was skipped. *arr deletes are not rolled back.",
   "as_desc_skipped_excluded": "Since the plan was made, the torrent was protected or excluded, or qBittorrent is downloading, moving or checking it. Nothing was deleted.",
   "as_desc_interrupted": "Triagearr stopped while deleting this torrent. The steps below show how far it went; the torrent is judged again on the next run.",
   "ao_label_ok": "OK",

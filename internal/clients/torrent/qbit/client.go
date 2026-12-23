@@ -207,6 +207,7 @@ type torrentInfo struct {
 	Name          string  `json:"name"`
 	Category      string  `json:"category"`
 	SavePath      string  `json:"save_path"`
+	ContentPath   string  `json:"content_path"`
 	Size          int64   `json:"size"`
 	AddedOn       int64   `json:"added_on"`
 	CompletionOn  int64   `json:"completion_on"`
@@ -269,6 +270,7 @@ func (t torrentInfo) toTorrent() triagearr.Torrent {
 		Name:         t.Name,
 		Category:     t.Category,
 		SavePath:     t.SavePath,
+		ContentPath:  t.ContentPath,
 		Size:         t.Size,
 		AddedOn:      time.Unix(t.AddedOn, 0).UTC(),
 		CompletionOn: completion,

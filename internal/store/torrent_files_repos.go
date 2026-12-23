@@ -151,3 +151,26 @@ func (s *Store) MaxNlinkByHashes(ctx context.Context, hashes []triagearr.Hash) (
 	}
 	return out, nil
 }
+
+// SharedPathHashes returns the torrents seeding a file that another torrent
+// seeds from the same path. Those last seen before seenSince left the client and
+// do not count.
+func (s *Store) SharedPathHashes(ctx context.Context, seenSince time.Time) (map[triagearr.Hash]bool, error) {
+	var hashes []string
+	if err := s.reader.SelectContext(ctx, &hashes, `
+		WITH f AS (
+			SELECT tf.torrent_hash AS hash, RTRIM(t.save_path, '/') || '/' || tf.rel_path AS path
+			FROM torrent_files tf
+			JOIN torrents t ON t.hash = tf.torrent_hash
+			WHERE t.last_seen >= ?
+		)
+		SELECT DISTINCT hash FROM f
+		WHERE path IN (SELECT path FROM f GROUP BY path HAVING COUNT(*) > 1)`, ts(seenSince)); err != nil {
+		return nil, fmt.Errorf("listing torrents on shared paths: %w", err)
+	}
+	out := make(map[triagearr.Hash]bool, len(hashes))
+	for _, h := range hashes {
+		out[triagearr.Hash(h)] = true
+	}
+	return out, nil
+}

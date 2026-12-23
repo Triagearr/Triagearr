@@ -8,30 +8,16 @@ import (
 	"github.com/Triagearr/Triagearr/internal/triagearr"
 )
 
-// UpsertArrImport records one *arr-side import (downloadFolderImported event).
+// UpsertArrImport is UpsertArrImports for a single record.
+func (s *Store) UpsertArrImport(ctx context.Context, arrType triagearr.ArrType, rec triagearr.ImportRecord) error {
+	return s.UpsertArrImports(ctx, arrType, []triagearr.ImportRecord{rec})
+}
+
+// UpsertArrImports records one *arr import-delta (downloadFolderImported events)
+// in a single transaction with one prepared statement.
 // PK is (arr_type, file_id) — re-imports under the same fileId update the row;
 // *arr's behaviour is to allocate a fresh fileId on every import, so collisions
 // in practice are rare.
-func (s *Store) UpsertArrImport(ctx context.Context, arrType triagearr.ArrType, rec triagearr.ImportRecord) error {
-	_, err := s.writer.ExecContext(ctx, `
-		INSERT INTO arr_imports(arr_type, file_id, download_id, dropped_path, imported_path, history_id, imported_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(arr_type, file_id) DO UPDATE SET
-			download_id=excluded.download_id,
-			dropped_path=excluded.dropped_path,
-			imported_path=excluded.imported_path,
-			history_id=excluded.history_id,
-			imported_at=excluded.imported_at
-	`, string(arrType), rec.FileID, string(rec.DownloadID),
-		rec.DroppedPath, rec.ImportedPath, rec.HistoryID, ts(rec.ImportedAt))
-	if err != nil {
-		return fmt.Errorf("upserting arr_import %s/%d: %w", arrType, rec.FileID, err)
-	}
-	return nil
-}
-
-// UpsertArrImports batches UpsertArrImport for one *arr import-delta in a
-// single transaction with one prepared statement.
 func (s *Store) UpsertArrImports(ctx context.Context, arrType triagearr.ArrType, recs []triagearr.ImportRecord) error {
 	if len(recs) == 0 {
 		return nil

@@ -26,6 +26,10 @@ import (
 // fire a second (rejected) trigger against the held single-run slot.
 type blockingClient struct{ release chan struct{} }
 
+func (c *blockingClient) ListTorrents(context.Context) ([]triagearr.Torrent, error) {
+	return nil, nil
+}
+
 func (c *blockingClient) Torrent(_ context.Context, h triagearr.Hash) (triagearr.Torrent, error) {
 	return triagearr.Torrent{Hash: h, SavePath: os.TempDir()}, nil
 }
@@ -151,6 +155,44 @@ func TestPostRun_Live_Async_ReturnsInFlight(t *testing.T) {
 		run, _, err := s.GetRun(context.Background(), int64(body["run_id"].(float64)))
 		return err == nil && run.Status == "completed"
 	}, 3*time.Second, 10*time.Millisecond, "run never reached completed after release")
+}
+
+// Leaving live mode is how an operator stops deletions in a hurry: the run under
+// way must not carry on with the Actor of the previous configuration.
+func TestSwapEngine_LeavingLiveModeStopsTheRun(t *testing.T) {
+	for name, live := range map[string]bool{"dry-run": false, "still_live": true} {
+		t.Run(name, func(t *testing.T) {
+			srv, s, release := newSrvWithActor(t, "127.0.0.1:0")
+			ctx := context.Background()
+			require.NoError(t, s.UpsertTorrent(ctx, triagearr.Torrent{Hash: "h2", SavePath: "/data/dl", Size: 1 << 30}))
+			require.NoError(t, s.UpsertScore(ctx, store.ScoreRow{Hash: "h2", Score: 50, FactorsJSON: "[]", ComputedAt: time.Now()}))
+			w := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(w, authedReq(http.MethodPost, "/api/v1/runs", `{"mode":"live"}`))
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			deleting := func() (n int) {
+				require.NoError(t, s.DB().Get(&n, `SELECT COUNT(*) FROM actions`))
+				return n
+			}
+			require.Eventually(t, func() bool { return deleting() == 1 }, 3*time.Second, 10*time.Millisecond)
+
+			srv.SwapEngine(&server.Engine{DaemonLive: live})
+			release()
+
+			status := func() string {
+				run, _, err := s.GetRun(ctx, 1)
+				require.NoError(t, err)
+				return run.Status
+			}
+			require.Eventually(t, func() bool { return status() != "pending" && status() != "running" }, 3*time.Second, 10*time.Millisecond)
+			if live {
+				require.Equal(t, "completed", status())
+				require.Equal(t, 2, deleting())
+			} else {
+				require.Equal(t, "stopped", status())
+				require.Equal(t, 1, deleting(), "the second torrent must be left alone")
+			}
+		})
+	}
 }
 
 func TestPostRun_Live_ConcurrentRejected409(t *testing.T) {

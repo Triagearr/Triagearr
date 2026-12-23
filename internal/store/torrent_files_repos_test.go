@@ -138,3 +138,28 @@ func TestMaxNlinkByHashes_EmptyInput(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, got)
 }
+
+func TestSharedPathHashes(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	for hash, savePath := range map[string]string{
+		"a": "/data/tv", "b": "/data/tv/", "nested": "/data", "other": "/data/movies",
+	} {
+		require.NoError(t, s.UpsertTorrent(ctx, triagearr.Torrent{Hash: triagearr.Hash(hash), SavePath: savePath}))
+	}
+	now := time.Now()
+	for hash, rel := range map[string]string{
+		"a": "Show/e1.mkv", "b": "Show/e1.mkv", "nested": "tv/Show/e1.mkv", "other": "Show/e1.mkv",
+		"unknown": "Show/e1.mkv",
+	} {
+		require.NoError(t, s.UpsertTorrentFile(ctx, triagearr.Hash(hash), rel, 1, i64ptr(1), now))
+	}
+
+	got, err := s.SharedPathHashes(ctx, now.Add(-time.Minute))
+	require.NoError(t, err)
+	require.Equal(t, map[triagearr.Hash]bool{"a": true, "b": true, "nested": true}, got)
+
+	got, err = s.SharedPathHashes(ctx, now.Add(time.Minute))
+	require.NoError(t, err)
+	require.Empty(t, got, "torrents gone from the client hold nothing")
+}

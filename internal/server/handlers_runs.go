@@ -137,6 +137,11 @@ func (s *Server) handlePostRun(w http.ResponseWriter, r *http.Request) {
 		// click can't find the run unarmed (status "pending" but no cancel yet).
 		runCtx, cancel := context.WithCancel(s.baseCtx)
 		s.runLock.Arm(id, cancel)
+		// Live mode may have been left while planning, before there was a run to
+		// stop.
+		if !s.engine().DaemonLive {
+			cancel()
+		}
 		s.liveRuns.Go(func() { s.executeRunAsync(runCtx, id, eng.Actor, cancel) })
 		handoff = true
 	}

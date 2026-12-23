@@ -104,10 +104,13 @@ func (s TorrentState) Busy() bool {
 
 // Torrent is the current state of a torrent as reported by qBit.
 type Torrent struct {
-	Hash         Hash
-	Name         string
-	Category     string
-	SavePath     string
+	Hash     Hash
+	Name     string
+	Category string
+	SavePath string
+	// ContentPath is where the payload itself is: the single file, or the
+	// torrent's root folder (SavePath when it has none).
+	ContentPath  string
 	Size         int64
 	AddedOn      time.Time
 	CompletionOn time.Time

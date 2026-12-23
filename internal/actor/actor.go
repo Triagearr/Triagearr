@@ -13,12 +13,14 @@
 package actor
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,12 +51,13 @@ type Source interface {
 }
 
 // TorrentClient is the download-client subset the Actor uses: the torrent's
-// current state, its files (for the nlink re-check sweep) and the destructive
-// whole-torrent delete. Implemented by *qbit.Client today; any future client (Deluge, etc.)
-// must satisfy the same interface. Per ADR-0027 the Actor retries only its own
+// current state, its files (for the nlink re-check sweep), the other torrents
+// (one may seed the same files) and the destructive whole-torrent delete.
+// Implemented by *qbit.Client today; any future client (Deluge, etc.) must satisfy the same interface. Per ADR-0027 the Actor retries only its own
 // writes (Delete); reads must self-retry transient failures
 // inside the client, so the Actor calls them once.
 type TorrentClient interface {
+	ListTorrents(ctx context.Context) ([]triagearr.Torrent, error)
 	Torrent(ctx context.Context, h triagearr.Hash) (triagearr.Torrent, error)
 	TorrentFiles(ctx context.Context, h triagearr.Hash) ([]triagearr.TorrentFile, error)
 	Delete(ctx context.Context, h triagearr.Hash, opts triagearr.DeleteOpts) error
@@ -235,15 +238,34 @@ func (a *Actor) processCandidate(ctx context.Context, runID int64, item triagear
 		return a.finish(ctx, actionID, triagearr.ActionAbortedArrFail, 0, err)
 	}
 
+	files, err := a.torrentFiles(ctx, actionID, torrent.Hash)
+	if err != nil {
+		return a.finish(ctx, actionID, triagearr.ActionAbortedNlinkCheck, 0, err)
+	}
+	// Two torrents on the very same paths leave no trace in the hardlink count:
+	// deleting one with its files empties the other.
+	peer, err := a.samePathPeer(ctx, torrent, files)
+	if err != nil {
+		a.audit(ctx, actionID, triagearr.AuditStepEligibility, triagearr.AuditOutcomeFailed, "", 0, truncate(err.Error()))
+		return a.finish(ctx, actionID, triagearr.ActionAbortedNlinkCheck, 0, err)
+	}
+	if peer != "" {
+		a.audit(ctx, actionID, triagearr.AuditStepEligibility, triagearr.AuditOutcomeSkipped, "", 0, truncate("same files as torrent "+peer))
+		return a.finish(ctx, actionID, triagearr.ActionSkippedCrossSeed, 0, nil)
+	}
+	for _, lk := range links {
+		if unrelated(lk, files) {
+			err := fmt.Errorf("%s file %d (%s) does not look like it came from this torrent", lk.ArrType, lk.FileID, lk.LivePath)
+			a.audit(ctx, actionID, triagearr.AuditStepArrDelete, triagearr.AuditOutcomeSkipped, string(lk.ArrType), lk.FileID, truncate(err.Error()))
+			return a.finish(ctx, actionID, triagearr.ActionAbortedArrFail, 0, err)
+		}
+	}
+
 	// Preflight — same sweep as the re-check below, before anything is destroyed. *arr deletes
 	// are irreversible: a torrent the client no longer knows, or a cross-seed
 	// peer that appeared since the last files poll, must be caught here, not
 	// after the library copy is gone.
-	ceiling := int64(1)
-	if len(links) > 0 {
-		ceiling = 2 // torrent + *arr import
-	}
-	if skip, err := a.checkNlink(ctx, actionID, torrent, ceiling, false); err != nil {
+	if skip, err := a.checkNlink(ctx, actionID, torrent, files, a.hardlinkCount(links), false); err != nil {
 		return a.finish(ctx, actionID, triagearr.ActionAbortedNlinkCheck, 0, err)
 	} else if skip {
 		return a.finish(ctx, actionID, triagearr.ActionSkippedCrossSeed, 0, nil)
@@ -260,7 +282,11 @@ func (a *Actor) processCandidate(ctx context.Context, runID int64, item triagear
 	// qBit delete would either free no disk (cross-seed) or break a peer.
 	// We abort the qBit step; *arr deletes are NOT rolled back — *arr will
 	// re-monitor and re-grab, and the surviving nlink protects the disk.
-	if skip, err := a.checkNlink(ctx, actionID, torrent, 1, true); err != nil {
+	files, err = a.torrentFiles(ctx, actionID, torrent.Hash)
+	if err != nil {
+		return a.finish(ctx, actionID, triagearr.ActionAbortedNlinkCheck, 0, err)
+	}
+	if skip, err := a.checkNlink(ctx, actionID, torrent, files, 0, true); err != nil {
 		// Distinct from ActionAbortedArrFail: fanoutArr already succeeded above,
 		// so blaming the *arr layer in the post-mortem would mislead the operator.
 		// The audit chain (AuditStepNlinkCheck failed) names the actual culprit.
@@ -312,35 +338,119 @@ func (a *Actor) recheck(ctx context.Context, hash triagearr.Hash) (triagearr.Tor
 	return t, reason, nil
 }
 
-// checkNlink stats every file of the torrent and reports skip=true as soon as
-// one has more than ceiling hardlinks. It runs twice: as a preflight (ceiling 2
-// when an *arr import holds the second link) and as the re-check after the *arr deletes
-// (ceiling 1). auditOK records the clean outcome; the preflight only audits
-// when it stops the candidate. It fetches the torrent's current file
-// list from qBit (authoritative — the in-store torrent_files snapshot can lag
-// up to one files-poller interval) and stats each in Triagearr's namespace
-// (safe per ADR-0023).
-// ENOENT is not a conflict: someone (cleanup script, the user, a prior failed
-// run) already removed the inode — proceed with the qBit delete to keep state
-// consistent. Unless the save path itself is missing: that is a lost mount, and
-// "no file found" then proves nothing. A genuine FS error returns an err so the
-// caller aborts the candidate.
-func (a *Actor) checkNlink(ctx context.Context, actionID int64, t triagearr.Torrent, ceiling int64, auditOK bool) (bool, error) {
-	hash, savePath := t.Hash, t.SavePath
+// torrentFiles fetches the torrent's current file list from the client:
+// authoritative, where the in-store snapshot can lag up to one poll.
+func (a *Actor) torrentFiles(ctx context.Context, actionID int64, hash triagearr.Hash) ([]triagearr.TorrentFile, error) {
 	// The client self-retries transient read failures (ADR-0027), so this is a
 	// single call here.
 	files, err := a.opts.Client.TorrentFiles(ctx, hash)
 	if err != nil {
 		a.audit(ctx, actionID, triagearr.AuditStepNlinkCheck, triagearr.AuditOutcomeFailed, "", 0, fmt.Sprintf("qbit files: %v", err))
-		return false, fmt.Errorf("qbit files %s: %w", hash, err)
+		return nil, fmt.Errorf("qbit files %s: %w", hash, err)
 	}
 	// Empty file list means qBit has no data for this hash; deleting without
 	// verification could silently nuke inodes referenced by other torrents.
 	if len(files) == 0 {
 		a.audit(ctx, actionID, triagearr.AuditStepNlinkCheck, triagearr.AuditOutcomeFailed, "", 0, "qbit returned no files")
-		return false, fmt.Errorf("qbit returned no files for hash %s; refusing to delete unverified", hash)
+		return nil, fmt.Errorf("qbit returned no files for hash %s; refusing to delete unverified", hash)
+	}
+	return files, nil
+}
+
+// samePathPeer names another torrent of the client that seeds one of files from
+// the same path, or returns "". Only torrents whose content overlaps have their
+// file list read.
+func (a *Actor) samePathPeer(ctx context.Context, t triagearr.Torrent, files []triagearr.TorrentFile) (string, error) {
+	all, err := a.opts.Client.ListTorrents(ctx)
+	if err != nil {
+		return "", fmt.Errorf("listing torrents: %w", err)
+	}
+	own := make(map[string]bool, len(files))
+	for _, f := range files {
+		own[filepath.Join(t.SavePath, f.Name)] = true
+	}
+	for _, p := range all {
+		if p.Hash == t.Hash || !pathsOverlap(contentPath(t), contentPath(p)) {
+			continue
+		}
+		peerFiles, err := a.opts.Client.TorrentFiles(ctx, p.Hash)
+		if err != nil {
+			return "", fmt.Errorf("reading files of torrent %s: %w", p.Hash, err)
+		}
+		for _, f := range peerFiles {
+			if own[filepath.Join(p.SavePath, f.Name)] {
+				return fmt.Sprintf("%s (%s)", p.Hash, p.Name), nil
+			}
+		}
+	}
+	return "", nil
+}
+
+func contentPath(t triagearr.Torrent) string {
+	return cmp.Or(t.ContentPath, t.SavePath)
+}
+
+func pathsOverlap(a, b string) bool {
+	a, b = strings.TrimRight(a, "/")+"/", strings.TrimRight(b, "/")+"/"
+	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
+}
+
+// unrelated reports that nothing ties the *arr's current file to the torrent:
+// neither its name nor its folder is the imported one, and its size is none of
+// the torrent's. That is what an *arr reinstalled or restored from a backup looks
+// like: it hands out again the file IDs our import history holds, for other titles.
+func unrelated(lk triagearr.Link, files []triagearr.TorrentFile) bool {
+	if lk.LivePath == "" || lk.ImportedPath == "" || lk.Size == 0 {
+		return false
+	}
+	return filepath.Base(lk.LivePath) != filepath.Base(lk.ImportedPath) &&
+		filepath.Dir(lk.LivePath) != filepath.Dir(lk.ImportedPath) &&
+		!slices.ContainsFunc(files, func(f triagearr.TorrentFile) bool { return f.Size == lk.Size })
+}
+
+// hardlinkCount counts the *arr files that may hold a second hardlink on the
+// torrent's. One that is alone on its inode is a copy.
+func (a *Actor) hardlinkCount(links []triagearr.Link) int64 {
+	var n int64
+	for _, lk := range links {
+		if lk.LivePath != "" {
+			if _, nlink, err := a.opts.Stat(lk.LivePath); err == nil && nlink == 1 {
+				continue
+			}
+		}
+		n++
+	}
+	return n
+}
+
+// isVideo tells the files an *arr tracks one by one from the subtitles and other
+// extras it imports, and deletes, along with them.
+func isVideo(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".mkv", ".mp4", ".m4v", ".avi", ".ts", ".m2ts", ".wmv":
+		return true
+	}
+	return false
+}
+
+// checkNlink stats every file of the torrent, in Triagearr's namespace (safe per
+// ADR-0023), and reports skip=true when a hardlink will outlive the *arr deletes.
+// arrLinks is how many hardlinks those deletes are still to drop: it runs as a
+// preflight, then with 0 as the re-check after them. auditOK records the clean
+// outcome; the preflight only audits when it stops the candidate.
+// ENOENT is not a conflict: someone (cleanup script, the user, a prior failed
+// run) already removed the inode — proceed with the qBit delete to keep state
+// consistent. Unless the save path itself is missing: that is a lost mount, and
+// "no file found" then proves nothing. A genuine FS error returns an err so the
+// caller aborts the candidate.
+func (a *Actor) checkNlink(ctx context.Context, actionID int64, t triagearr.Torrent, files []triagearr.TorrentFile, arrLinks int64, auditOK bool) (bool, error) {
+	savePath := t.SavePath
+	ceiling := int64(1)
+	if arrLinks > 0 {
+		ceiling = 2 // torrent + *arr import
 	}
 	var checked, gone int
+	var shared int64 // videos with a second hardlink
 	for _, f := range files {
 		abs := filepath.Join(savePath, f.Name)
 		_, nlink, statErr := a.opts.Stat(abs)
@@ -354,7 +464,12 @@ func (a *Actor) checkNlink(ctx context.Context, actionID int64, t triagearr.Torr
 			return false, fmt.Errorf("stat %s: %w", abs, statErr)
 		}
 		checked++
-		if nlink > ceiling {
+		if nlink > 1 && isVideo(f.Name) {
+			shared++
+		}
+		// More shared videos than *arr files: one of them has another holder, and
+		// the library would be deleted only to find it afterwards.
+		if nlink > ceiling || shared > arrLinks {
 			a.audit(ctx, actionID, triagearr.AuditStepNlinkCheck, triagearr.AuditOutcomeSkipped, "", 0,
 				truncate(fmt.Sprintf("nlink=%d %s", nlink, abs)))
 			return true, nil

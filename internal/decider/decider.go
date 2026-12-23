@@ -35,6 +35,10 @@ type Source interface {
 	// deleting the torrent frees zero bytes. Hashes absent from the result
 	// are conservatively kept eligible — the Actor re-checks at action time.
 	MaxNlinkByHashes(ctx context.Context, hashes []triagearr.Hash) (map[triagearr.Hash]int64, error)
+	// SharedPathHashes returns the torrents, among those seen since the given
+	// time, that seed a file another one of them seeds from the same path. Their
+	// hardlink count says nothing of it, and deleting one breaks the other.
+	SharedPathHashes(ctx context.Context, seenSince time.Time) (map[triagearr.Hash]bool, error)
 	// ArrTypesByHash returns, per hash, the *arr kinds that still hold a file
 	// imported from it.
 	ArrTypesByHash(ctx context.Context) (map[triagearr.Hash][]triagearr.ArrType, error)
@@ -60,8 +64,8 @@ type RunPlan struct {
 	StopReason          triagearr.RunStopReason
 	Items               []triagearr.RunItem
 	// FilteredCrossSeed counts candidates removed by the cross-seed pre-filter
-	// (max(nlink) > MaxAllowedNlink). Surfaced for logging and the dashboard
-	// so the user can see why the plan is shorter than the score list suggests.
+	// (max(nlink) > MaxAllowedNlink, or files another torrent seeds in place).
+	// Surfaced for logging and the dashboard so the user can see why the plan is shorter than the score list suggests.
 	FilteredCrossSeed int
 	// FilteredNotActable counts candidates left out because an *arr holding
 	// their files may not delete (see Decider.Actable).
@@ -171,6 +175,10 @@ func (d *Decider) Plan(ctx context.Context, v Volume) (RunPlan, error) {
 	if err != nil {
 		return RunPlan{}, fmt.Errorf("decider: max nlink: %w", err)
 	}
+	samePath, err := d.src.SharedPathHashes(ctx, lastPoll.Add(-lastSeenTolerance))
+	if err != nil {
+		return RunPlan{}, fmt.Errorf("decider: shared paths: %w", err)
+	}
 	arrLinked, err := d.src.ArrTypesByHash(ctx)
 	if err != nil {
 		return RunPlan{}, fmt.Errorf("decider: arr imports set: %w", err)
@@ -203,7 +211,7 @@ func (d *Decider) Plan(ctx context.Context, v Volume) (RunPlan, error) {
 		if len(kinds) == 0 {
 			ceiling = 1
 		}
-		if n, ok := maxNlink[triagearr.Hash(sc.Hash)]; ok && n > int64(ceiling) {
+		if n, ok := maxNlink[triagearr.Hash(sc.Hash)]; samePath[triagearr.Hash(sc.Hash)] || ok && n > int64(ceiling) {
 			plan.FilteredCrossSeed++
 			continue
 		}

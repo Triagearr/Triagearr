@@ -254,8 +254,14 @@ func (s *Server) engine() *Engine { return s.eng.Load() }
 
 // SwapEngine atomically replaces the config-derived Engine. Called by the
 // daemon's reload controller after the new subsystems (and their pollers) are
-// built and validated; the listener and in-flight live runs are untouched.
-func (s *Server) SwapEngine(eng *Engine) { s.eng.Store(eng) }
+// built and validated; the listener is untouched, and so is a live run under way
+// unless the daemon leaves live mode: it then stops after the current torrent.
+func (s *Server) SwapEngine(eng *Engine) {
+	s.eng.Store(eng)
+	if !eng.DaemonLive {
+		s.runLock.StopActive()
+	}
+}
 
 // reload asks the daemon to rebuild and swap the Engine, blocking until the
 // swap is live. Returns nil (no-op) when no Reload hook is wired — e.g. tests
