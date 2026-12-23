@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useRunActions, useStopRun } from "@/api/hooks";
 import type { RunResponseT } from "@/api/schemas";
 import { humanBytes, relativeTime } from "@/lib/format";
@@ -12,6 +13,11 @@ import { isInFlight, torrentLabel } from "./shared";
 export function RunDetail({ run, onAudit }: { run: RunResponseT; onAudit: (id: number) => void }) {
   const inFlight = isInFlight(run);
   const actions = useRunActions(run.run_id, inFlight ? 2_000 : undefined);
+  // One last read once the run settles: the final action lands after the last poll.
+  const { refetch } = actions;
+  useEffect(() => {
+    if (!inFlight) void refetch();
+  }, [inFlight, refetch]);
   const actionList = actions.data?.actions ?? [];
   const isPhone = useIsPhone();
   const stopRun = useStopRun();

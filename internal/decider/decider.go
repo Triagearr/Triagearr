@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Triagearr/Triagearr/internal/store"
 	"github.com/Triagearr/Triagearr/internal/triagearr"
@@ -43,6 +44,16 @@ type Source interface {
 // time. 2 = qBit + *arr import, the only "healthy" topology. 3+ means a
 // cross-seed peer or another holder of the inode — deleting frees no disk.
 const MaxAllowedNlink = 2
+
+// lastSeenTolerance absorbs write jitter inside one client poll; a torrent older
+// than that was missing from the latest listing.
+const lastSeenTolerance = 30 * time.Second
+
+// isDownloading reports whether a qBit state means the payload is incomplete
+// (downloading, stalledDL, metaDL, queuedDL, stoppedDL, forcedDL, ...).
+func isDownloading(state string) bool {
+	return state == "downloading" || state == "allocating" || strings.HasSuffix(state, "DL")
+}
 
 // RunPlan is the Decider's output: an ordered candidate list plus the volume
 // snapshot that justified it.
@@ -99,7 +110,19 @@ func (d *Decider) Plan(ctx context.Context, v Volume) (RunPlan, error) {
 		return RunPlan{}, fmt.Errorf("decider: listing torrents: %w", err)
 	}
 	byHash := make(map[string]store.TorrentBasic, len(torrents))
+	// Torrents the client stopped listing linger in the store for the prune
+	// grace, and unfinished downloads free little and lose the user's grab:
+	// neither is a candidate.
+	var lastPoll time.Time
 	for _, t := range torrents {
+		if t.LastSeen.After(lastPoll) {
+			lastPoll = t.LastSeen
+		}
+	}
+	for _, t := range torrents {
+		if lastPoll.Sub(t.LastSeen) > lastSeenTolerance || isDownloading(t.State) {
+			continue
+		}
 		byHash[t.Hash] = t
 	}
 

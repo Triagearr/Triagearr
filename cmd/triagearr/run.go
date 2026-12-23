@@ -11,6 +11,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/Triagearr/Triagearr/internal/actor"
 	"github.com/Triagearr/Triagearr/internal/config"
 	"github.com/Triagearr/Triagearr/internal/decider"
 	"github.com/Triagearr/Triagearr/internal/runlock"
@@ -21,12 +22,12 @@ import (
 func runCommand(configFlag cli.Flag) *cli.Command {
 	return &cli.Command{
 		Name:  "run",
-		Usage: "trigger a one-shot decision (dry-run only in M4)",
+		Usage: "trigger a one-shot decision",
 		Flags: []cli.Flag{
 			configFlag,
 			&cli.BoolFlag{Name: "now", Usage: "trigger immediately (currently required)"},
-			&cli.BoolFlag{Name: "dry-run", Usage: "produce a plan without acting (required in M4)"},
-			&cli.BoolFlag{Name: "live", Usage: "destructive mode (arrives in M5)"},
+			&cli.BoolFlag{Name: "dry-run", Usage: "produce a plan without acting"},
+			&cli.BoolFlag{Name: "live", Usage: "delete for real (requires mode: live)"},
 			&cli.BoolFlag{Name: "json", Usage: "emit JSON instead of a table"},
 		},
 		Action: runAction,
@@ -95,6 +96,14 @@ func runAction(ctx context.Context, cmd *cli.Command) error {
 		StopReason:          plan.StopReason,
 		Status:              "completed",
 	}
+	// Built before the run is persisted: a missing client must not leave a
+	// "completed" live run that deleted nothing.
+	var act *actor.Actor
+	if mode == triagearr.RunModeLive {
+		if act, _, err = buildActor(cfg, s); err != nil {
+			return err
+		}
+	}
 	id, err := s.InsertRun(ctx, run)
 	if err != nil {
 		return fmt.Errorf("persisting run: %w", err)
@@ -105,11 +114,6 @@ func runAction(ctx context.Context, cmd *cli.Command) error {
 	run.ID = id
 
 	if mode == triagearr.RunModeLive {
-		act, qbitClient, err := buildActor(cfg, s)
-		if err != nil {
-			return err
-		}
-		_ = qbitClient // referenced via closure inside buildActor for lifecycle
 		if err := act.Execute(ctx, id); err != nil {
 			return fmt.Errorf("actor execute: %w", err)
 		}

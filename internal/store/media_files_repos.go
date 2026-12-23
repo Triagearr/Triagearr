@@ -89,3 +89,41 @@ func (s *Store) ListMediaFilesByMedia(ctx context.Context, arrType triagearr.Arr
 	}
 	return rows, nil
 }
+
+// PruneMediaFiles drops the files of one media item that the *arr no longer
+// lists (last_seen older than the poll that just refreshed the others): upgrades
+// and manual deletes. Without it LinksByHash keeps targeting dead file IDs.
+func (s *Store) PruneMediaFiles(ctx context.Context, arrType triagearr.ArrType, mediaID triagearr.MediaID, before time.Time) (int, error) {
+	res, err := s.writer.ExecContext(ctx, `
+		DELETE FROM media_files WHERE arr_type = ? AND media_id = ? AND last_seen < ?
+	`, string(arrType), int64(mediaID), ts(before))
+	if err != nil {
+		return 0, fmt.Errorf("pruning media_files %s/%d: %w", arrType, mediaID, err)
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
+// PruneMedia drops media items the *arr no longer lists, along with their files.
+func (s *Store) PruneMedia(ctx context.Context, arrType triagearr.ArrType, before time.Time) (int, error) {
+	tx, err := s.writer.BeginTxx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin prune media tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM media_files WHERE arr_type = ? AND media_id IN (
+			SELECT id FROM media WHERE arr_type = ? AND last_seen < ?)
+	`, string(arrType), string(arrType), ts(before)); err != nil {
+		return 0, fmt.Errorf("pruning files of removed %s media: %w", arrType, err)
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM media WHERE arr_type = ? AND last_seen < ?`, string(arrType), ts(before))
+	if err != nil {
+		return 0, fmt.Errorf("pruning %s media: %w", arrType, err)
+	}
+	n, _ := res.RowsAffected()
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit prune media: %w", err)
+	}
+	return int(n), nil
+}

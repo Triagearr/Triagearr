@@ -217,9 +217,13 @@ func New(opts Options, eng *Engine) *Server {
 		mux.Handle("/", s.security(opts.UIHandler.ServeHTTP))
 	}
 
+	// Auth is opt-in, so any web page open in the operator's browser could
+	// otherwise POST a live run to this server.
+	handler := http.NewCrossOriginProtection().Handler(mux)
+
 	s.srv = &http.Server{
 		Addr:              opts.Bind,
-		Handler:           mux,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

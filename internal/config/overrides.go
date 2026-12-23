@@ -25,7 +25,7 @@ type Override struct {
 	ValueJSON string
 }
 
-// LoadWithOverrides reads the YAML config at path (same flow as Load) and
+// LoadWithOverrides reads the YAML config at path, expands env vars and
 // applies the given overrides on top before defaults/validation. Use this
 // instead of Load when the daemon should honour runtime edits from
 // settings_overrides.
@@ -55,7 +55,7 @@ func LoadWithOverrides(path string, overrides []Override) (*Config, error) {
 		return nil, err
 	}
 
-	cfg := &Config{}
+	cfg := newBaseConfig()
 	if err := k.UnmarshalWithConf("", cfg, koanf.UnmarshalConf{Tag: "koanf"}); err != nil {
 		return nil, fmt.Errorf("unmarshalling config: %w", err)
 	}

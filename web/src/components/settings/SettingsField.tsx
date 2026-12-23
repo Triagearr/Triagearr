@@ -34,11 +34,10 @@ export function SectionShell({
   // changes" mid-flight — that gap reads as "nothing happened".
   const [applying, setApplying] = useState(false);
 
-  // Reset pending whenever a fresh server snapshot arrives (we just saved,
-  // or another tab/process changed the config) — that snapshot is also the
-  // signal that an in-flight save has fully landed.
+  // The first snapshot after a save is the signal it has fully landed. Any
+  // other refetch (window focus, reconnect) must leave unsaved edits alone.
   useEffect(() => {
-    if (settings.data) {
+    if (settings.data && applying) {
       setPending({});
       setApplying(false);
     }

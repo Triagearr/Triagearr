@@ -9,6 +9,7 @@ import (
 
 	"github.com/Triagearr/Triagearr/internal/notify"
 	"github.com/Triagearr/Triagearr/internal/store"
+	"github.com/Triagearr/Triagearr/internal/triagearr"
 )
 
 // A dry-run pressure fire that can't reach target (no_more_candidates) emits the
@@ -44,6 +45,9 @@ func TestDiskWatcher_ShortfallAlert_ThrottledReminder(t *testing.T) {
 
 	// Past the reminder interval: the alert re-emits.
 	clock = clock.Add(23 * time.Hour)
+	require.NoError(t, s.InsertDiskUsage(ctx, triagearr.DiskUsage{
+		Path: "/data", Timestamp: clock, TotalBytes: 100 << 30, UsedBytes: 95 << 30, FreeBytes: 5 << 30, FreePercent: 5,
+	}))
 	require.NoError(t, w.tick(ctx, time.Hour))
 	require.Len(t, fn.got, 2, "reminder re-emitted after the interval elapsed")
 }

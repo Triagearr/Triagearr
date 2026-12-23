@@ -14,6 +14,8 @@ type ArrStore interface {
 	UpsertArrInstance(ctx context.Context, typ triagearr.ArrType, url string, healthy bool, lastErr string) error
 	UpsertMediaItems(ctx context.Context, items []triagearr.MediaItem) error
 	UpsertMediaFiles(ctx context.Context, files []triagearr.MediaFile) error
+	PruneMedia(ctx context.Context, arrType triagearr.ArrType, before time.Time) (int, error)
+	PruneMediaFiles(ctx context.Context, arrType triagearr.ArrType, mediaID triagearr.MediaID, before time.Time) (int, error)
 	UpsertArrImports(ctx context.Context, arrType triagearr.ArrType, recs []triagearr.ImportRecord) error
 	MaxHistoryID(ctx context.Context, arrType triagearr.ArrType) (int64, error)
 }
@@ -72,6 +74,7 @@ func (p *ArrPoller) pollOne(ctx context.Context, inst triagearr.ArrInstance) {
 		logger.Info("arr unhealthy", "err", healthErr)
 		return
 	}
+	pollStart := time.Now().UTC()
 	items, err := inst.ListMedia(ctx)
 	if err != nil {
 		// Stub clients return "not implemented" — log at debug to keep noise down.
@@ -86,6 +89,13 @@ func (p *ArrPoller) pollOne(ctx context.Context, inst triagearr.ArrInstance) {
 	// is unaffected if this batch fails.
 	if err := p.Store.UpsertMediaItems(ctx, items); err != nil {
 		logger.Warn("upsert media batch failed", "err", err)
+	} else if len(items) > 0 {
+		// An empty library is more likely a misbehaving *arr than a real wipe.
+		if n, err := p.Store.PruneMedia(ctx, inst.Type(), pollStart); err != nil {
+			logger.Warn("prune media failed", "err", err)
+		} else if n > 0 {
+			logger.Info("removed media pruned", "count", n)
+		}
 	}
 
 	lister, hasFileLister := inst.(triagearr.FileLister)
@@ -117,6 +127,9 @@ func (p *ArrPoller) pollOne(ctx context.Context, inst triagearr.ArrInstance) {
 				continue
 			}
 			filesTotal += len(files)
+			if _, err := p.Store.PruneMediaFiles(ctx, inst.Type(), m.ID, pollStart); err != nil {
+				logger.Warn("prune media_files failed", "id", m.ID, "err", err)
+			}
 		}
 	}
 	imports, importsFailed := p.syncImports(ctx, inst, logger)

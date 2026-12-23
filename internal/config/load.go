@@ -2,15 +2,10 @@ package config
 
 import (
 	"fmt"
-	"log/slog"
 	"net/url"
 	"os"
 	"regexp"
 	"strings"
-
-	"github.com/knadh/koanf/parsers/yaml"
-	"github.com/knadh/koanf/providers/rawbytes"
-	"github.com/knadh/koanf/v2"
 
 	"github.com/Triagearr/Triagearr/internal/notify"
 )
@@ -18,37 +13,7 @@ import (
 // Load reads the YAML config at path, expands ${VAR} and ${VAR:-default}
 // references against the process environment, applies defaults, and validates
 // the result. Fails fast on any error — never returns a partially-valid config.
-func Load(path string) (*Config, error) {
-	raw, err := os.ReadFile(path) //nolint:gosec // path is supplied by the operator (CLI flag / env var); reading it is the whole point of this loader.
-	if err != nil {
-		return nil, fmt.Errorf("reading config %q: %w", path, err)
-	}
-
-	expanded, err := expandEnv(raw)
-	if err != nil {
-		return nil, fmt.Errorf("expanding env vars in %q: %w", path, err)
-	}
-
-	k := koanf.New(".")
-	if err := k.Load(rawbytes.Provider(expanded), yaml.Parser()); err != nil {
-		return nil, fmt.Errorf("parsing yaml %q: %w", path, err)
-	}
-
-	if k.Exists("http.auth") {
-		slog.Warn("http.auth is obsolete and will be ignored — authentication is now opt-in via the dashboard (ADR-0019); remove the field from your config to silence this warning")
-	}
-
-	cfg := &Config{}
-	if err := k.UnmarshalWithConf("", cfg, koanf.UnmarshalConf{Tag: "koanf"}); err != nil {
-		return nil, fmt.Errorf("unmarshalling config: %w", err)
-	}
-
-	applyDefaults(cfg)
-	if err := Validate(cfg); err != nil {
-		return nil, err
-	}
-	return cfg, nil
-}
+func Load(path string) (*Config, error) { return LoadWithOverrides(path, nil) }
 
 // envVarPattern matches ${VAR}, ${VAR:-default}. Does not support nested
 // expansion or escaping — by design, this is a config file, not a shell.
@@ -181,24 +146,19 @@ func applyScoringDefaults(s *ScoringConfig) {
 	if s.TrackerDeadGrace == 0 {
 		s.TrackerDeadGrace = defaultTrackerDeadGrace
 	}
-	if s.Weights.RatioObligationMet == 0 {
-		s.Weights.RatioObligationMet = defaultWeightRatioObl
-	}
-	if s.Weights.UploadVelocityInv == 0 {
-		s.Weights.UploadVelocityInv = defaultWeightVelocityInv
-	}
-	if s.Weights.AgeDays == 0 {
-		s.Weights.AgeDays = defaultWeightAgeDays
-	}
-	if s.Weights.SeedersLowGuard == 0 {
-		s.Weights.SeedersLowGuard = defaultWeightSeedersLow
-	}
-	if s.Weights.SwarmHealthBonus == 0 {
-		s.Weights.SwarmHealthBonus = defaultWeightSwarmBonus
-	}
-	if s.Weights.TrackerDeadBonus == 0 {
-		s.Weights.TrackerDeadBonus = defaultWeightTrackerDead
-	}
+}
+
+// newBaseConfig carries the defaults that must be laid down before decoding,
+// because their zero value means something: a weight of 0 switches its factor off.
+func newBaseConfig() *Config {
+	return &Config{Scoring: ScoringConfig{Weights: ScoringWeights{
+		RatioObligationMet: defaultWeightRatioObl,
+		UploadVelocityInv:  defaultWeightVelocityInv,
+		AgeDays:            defaultWeightAgeDays,
+		SeedersLowGuard:    defaultWeightSeedersLow,
+		SwarmHealthBonus:   defaultWeightSwarmBonus,
+		TrackerDeadBonus:   defaultWeightTrackerDead,
+	}}}
 }
 
 func applyActionDefaults(a *ActionConfig) {

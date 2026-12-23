@@ -214,6 +214,13 @@ func TestAuthChangePassword_RotatesAndRejectsOld(t *testing.T) {
 	enable := doJSON(t, h, http.MethodPost, "/api/v1/auth/enable",
 		map[string]string{"username": "admin", "password": "supersecret123"}, nil)
 	cookies := enable.Result().Cookies()
+	// From another IP, so it doesn't eat this one's auth rate budget.
+	login := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/session",
+		bytes.NewBufferString(`{"username":"admin","password":"supersecret123"}`))
+	login.RemoteAddr = "10.0.0.2:1234"
+	other := httptest.NewRecorder()
+	h.ServeHTTP(other, login)
+	require.Equal(t, http.StatusOK, other.Code)
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/auth/password",
 		bytes.NewBufferString(`{"current":"supersecret123","new":"newsupersecret456"}`))
@@ -224,7 +231,20 @@ func TestAuthChangePassword_RotatesAndRejectsOld(t *testing.T) {
 	h.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 
-	// Logout, then old password no longer works.
+	// The session that rotated the password survives, any other is revoked.
+	summary := func(cookies []*http.Cookie) int {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/summary", nil)
+		for _, c := range cookies {
+			req.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Code
+	}
+	require.Equal(t, http.StatusOK, summary(cookies))
+	require.Equal(t, http.StatusUnauthorized, summary(other.Result().Cookies()))
+
+	// Old password no longer works.
 	bad := doJSON(t, h, http.MethodPost, "/api/v1/session",
 		map[string]string{"username": "admin", "password": "supersecret123"}, nil)
 	require.Equal(t, http.StatusUnauthorized, bad.Code)

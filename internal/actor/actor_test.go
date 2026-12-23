@@ -3,6 +3,7 @@ package actor_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -491,7 +492,11 @@ func TestActor_T35_StatErrorAborts(t *testing.T) {
 		"h": {{Name: "ep01.mkv"}},
 	}}
 	d := newFakeDeleter("sonarr")
+	calls := 0
 	stat := func(_ string) (int64, int64, error) {
+		if calls++; calls == 1 {
+			return 0, 2, nil // the preflight passes, the mount is lost afterwards
+		}
 		return 0, 0, errors.New("permission denied")
 	}
 	a := actor.New(actor.Options{Source: src, Client: q, Deleter: resolverFor(d), Stat: stat})
@@ -557,4 +562,66 @@ func TestActor_ActFalse_Skips(t *testing.T) {
 	require.Len(t, rows, 1)
 	require.Equal(t, triagearr.AuditOutcomeSkipped, rows[0].Outcome)
 	require.Contains(t, rows[0].Detail, "act=false")
+}
+
+// A torrent the client no longer has must stop the candidate before the *arr
+// copy is destroyed: the library file is then the user's only one.
+func TestActor_Preflight_TorrentGone_KeepsLibraryFile(t *testing.T) {
+	items := []triagearr.RunItem{{Rank: 0, TorrentHash: "h", SizeBytes: 1000}}
+	src := newFakeSource(liveRun(items), items, map[triagearr.Hash][]triagearr.Link{
+		"h": {{ArrType: triagearr.ArrTypeRadarr, FileID: 1}},
+	})
+	q := &fakeQbit{filesFailN: 1, filesErr: errors.New("HTTP 404")}
+	d := newFakeDeleter("radarr")
+	a := actor.New(actor.Options{Source: src, Client: q, Deleter: resolverFor(d)})
+
+	require.NoError(t, a.Execute(context.Background(), 1))
+	require.Empty(t, d.calls, "no *arr delete once the torrent is known to be gone")
+	require.Empty(t, q.calls)
+	require.Equal(t, triagearr.ActionAbortedNlinkCheck, src.actions[1].Status)
+}
+
+func TestActor_Preflight_CrossSeed_KeepsLibraryFile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		links []triagearr.Link
+		nlink int64
+	}{
+		"arr_linked_third_holder": {[]triagearr.Link{{ArrType: triagearr.ArrTypeRadarr, FileID: 1}}, 3},
+		"qbit_only_second_holder": {nil, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			items := []triagearr.RunItem{{Rank: 0, TorrentHash: "h", SizeBytes: 1000}}
+			src := newFakeSource(liveRun(items), items, map[triagearr.Hash][]triagearr.Link{"h": tc.links})
+			q := &fakeQbit{}
+			d := newFakeDeleter("radarr")
+			stat := func(string) (int64, int64, error) { return 1000, tc.nlink, nil }
+			a := actor.New(actor.Options{Source: src, Client: q, Deleter: resolverFor(d), Stat: stat})
+
+			require.NoError(t, a.Execute(context.Background(), 1))
+			require.Empty(t, d.calls)
+			require.Empty(t, q.calls)
+			require.Equal(t, triagearr.ActionSkippedCrossSeed, src.actions[1].Status)
+		})
+	}
+}
+
+type goneDeleter struct{}
+
+func (goneDeleter) DeleteMediaFile(context.Context, int64, triagearr.DeleteOpts) error {
+	return fmt.Errorf("HTTP 404: %w", triagearr.ErrNotFound)
+}
+
+func TestActor_ArrFileAlreadyGone_Continues(t *testing.T) {
+	items := []triagearr.RunItem{{Rank: 0, TorrentHash: "h", SizeBytes: 1000}}
+	src := newFakeSource(liveRun(items), items, map[triagearr.Hash][]triagearr.Link{
+		"h": {{ArrType: triagearr.ArrTypeRadarr, FileID: 1}},
+	})
+	q := &fakeQbit{}
+	a := actor.New(actor.Options{Source: src, Client: q,
+		Deleter: func(string) (triagearr.FileDeleter, bool) { return goneDeleter{}, true }})
+
+	require.NoError(t, a.Execute(context.Background(), 1))
+	require.Equal(t, []triagearr.Hash{"h"}, q.calls)
+	require.Equal(t, triagearr.ActionSucceeded, src.actions[1].Status)
+	require.Equal(t, "already gone", src.audit[1][0].Detail)
 }

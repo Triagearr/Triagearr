@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -177,4 +178,24 @@ func TestIsEditableKey(t *testing.T) {
 	for _, k := range forbidden {
 		require.False(t, config.IsEditableKey(k), "expected forbidden: %s", k)
 	}
+}
+
+// A weight of 0 switches its factor off; only an absent key takes the default.
+func TestLoadWithOverrides_ZeroWeightIsKept(t *testing.T) {
+	cfg, err := config.LoadWithOverrides(writeBaseYAML(t), []config.Override{
+		{Key: "scoring.weights.age_days", ValueJSON: `0`},
+	})
+	require.NoError(t, err)
+	require.Zero(t, cfg.Scoring.Weights.AgeDays)
+	require.InDelta(t, 40.0, cfg.Scoring.Weights.TrackerDeadBonus, 0.001, "absent key keeps its default")
+}
+
+func TestRedacted_CoversNotificationSecrets(t *testing.T) {
+	var c config.Config
+	n := &c.Notifications
+	n.Telegram.BotToken, n.Discord.WebhookURL, n.Ntfy.Password = "s3cret", "s3cret", "s3cret"
+	n.Email.Password, n.Slack.WebhookURL = "s3cret", "s3cret"
+	n.Webhook.URL, n.Webhook.Secret = "s3cret", "s3cret"
+	require.NotContains(t, fmt.Sprintf("%+v", c.Redacted()), "s3cret")
+	require.Equal(t, "s3cret", c.Notifications.Slack.WebhookURL, "the live config is untouched")
 }

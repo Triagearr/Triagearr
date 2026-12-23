@@ -87,6 +87,10 @@ export function ConfirmLiveModal({ open, onClose, onConfirm }: {
               <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--fg-3)" }}>
                 {m.actions_preview_loading()}
               </div>
+            ) : preview.isError ? (
+              <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--red-2)" }}>
+                {m.actions_load_failed()}
+              </div>
             ) : !hasCandidates ? (
               <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--fg-3)" }}>
                 {m.actions_preview_empty()}

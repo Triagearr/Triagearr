@@ -219,6 +219,20 @@ func (a *Actor) processCandidate(ctx context.Context, runID int64, item triagear
 		return a.finish(ctx, actionID, triagearr.ActionAbortedArrFail, 0, err)
 	}
 
+	// Preflight — same sweep as T3.5, before anything is destroyed. *arr deletes
+	// are irreversible: a torrent the client no longer knows, or a cross-seed
+	// peer that appeared since the last files poll, must be caught here, not
+	// after the library copy is gone.
+	ceiling := int64(1)
+	if len(links) > 0 {
+		ceiling = 2 // torrent + *arr import
+	}
+	if skip, err := a.checkNlink(ctx, actionID, item.TorrentHash, ceiling, false); err != nil {
+		return a.finish(ctx, actionID, triagearr.ActionAbortedNlinkCheck, 0, err)
+	} else if skip {
+		return a.finish(ctx, actionID, triagearr.ActionSkippedCrossSeed, 0, nil)
+	}
+
 	if err := a.fanoutArr(ctx, actionID, links); err != nil {
 		return a.finish(ctx, actionID, triagearr.ActionAbortedArrFail, 0, err)
 	}
@@ -230,7 +244,7 @@ func (a *Actor) processCandidate(ctx context.Context, runID int64, item triagear
 	// qBit delete would either free no disk (cross-seed) or break a peer.
 	// We abort the qBit step; *arr deletes are NOT rolled back — *arr will
 	// re-monitor and re-grab, and the surviving nlink protects the disk.
-	if skip, err := a.checkNlink(ctx, actionID, item.TorrentHash); err != nil {
+	if skip, err := a.checkNlink(ctx, actionID, item.TorrentHash, 1, true); err != nil {
 		// Distinct from ActionAbortedArrFail: fanoutArr already succeeded above,
 		// so blaming the *arr layer in the post-mortem would mislead the operator.
 		// The audit chain (AuditStepNlinkCheck failed) names the actual culprit.
@@ -262,14 +276,18 @@ func (a *Actor) processCandidate(ctx context.Context, runID int64, item triagear
 	return nil
 }
 
-// checkNlink runs the T3.5 stat sweep. It fetches the torrent's current file
+// checkNlink stats every file of the torrent and reports skip=true as soon as
+// one has more than ceiling hardlinks. It runs twice: as a preflight (ceiling 2
+// when an *arr import holds the second link) and as T3.5 after the *arr deletes
+// (ceiling 1). auditOK records the clean outcome; the preflight only audits
+// when it stops the candidate. It fetches the torrent's current file
 // list from qBit (authoritative — the in-store torrent_files snapshot can lag
 // up to one files-poller interval) and stats each in Triagearr's namespace
-// (safe per ADR-0023). Returns (skip=true) on the first file with nlink > 1.
+// (safe per ADR-0023).
 // ENOENT is not a conflict: someone (cleanup script, the user, a prior failed
 // run) already removed the inode — proceed with the qBit delete to keep state
 // consistent. A genuine FS error returns an err so the caller aborts the run.
-func (a *Actor) checkNlink(ctx context.Context, actionID int64, hash triagearr.Hash) (bool, error) {
+func (a *Actor) checkNlink(ctx context.Context, actionID int64, hash triagearr.Hash, ceiling int64, auditOK bool) (bool, error) {
 	savePath, err := a.opts.Source.TorrentSavePath(ctx, hash)
 	if err != nil {
 		a.audit(ctx, actionID, triagearr.AuditStepNlinkCheck, triagearr.AuditOutcomeFailed, "", 0, fmt.Sprintf("save_path: %v", err))
@@ -302,14 +320,16 @@ func (a *Actor) checkNlink(ctx context.Context, actionID int64, hash triagearr.H
 			return false, fmt.Errorf("stat %s: %w", abs, statErr)
 		}
 		checked++
-		if nlink > 1 {
+		if nlink > ceiling {
 			a.audit(ctx, actionID, triagearr.AuditStepNlinkCheck, triagearr.AuditOutcomeSkipped, "", 0,
 				truncate(fmt.Sprintf("nlink=%d %s", nlink, abs)))
 			return true, nil
 		}
 	}
-	a.audit(ctx, actionID, triagearr.AuditStepNlinkCheck, triagearr.AuditOutcomeOK, "", 0,
-		fmt.Sprintf("checked=%d gone=%d", checked, gone))
+	if auditOK {
+		a.audit(ctx, actionID, triagearr.AuditStepNlinkCheck, triagearr.AuditOutcomeOK, "", 0,
+			fmt.Sprintf("checked=%d gone=%d", checked, gone))
+	}
 	return false, nil
 }
 
@@ -338,6 +358,13 @@ func (a *Actor) fanoutArr(ctx context.Context, actionID int64, links []triagearr
 		err := retry.Do(ctx, func() error {
 			return deleters[i].DeleteMediaFile(ctx, lk.FileID, delOpts)
 		}, retry.WithSleep(a.opts.sleep))
+		// Upgraded or removed by hand since the last *arr poll (or deleted by an
+		// attempt whose response was lost): nothing left to delete. T3.5 still
+		// vetoes the qBit step if the inode has another holder.
+		if errors.Is(err, triagearr.ErrNotFound) {
+			a.audit(ctx, actionID, triagearr.AuditStepArrDelete, triagearr.AuditOutcomeOK, kind, lk.FileID, "already gone")
+			continue
+		}
 		if err != nil {
 			a.audit(ctx, actionID, triagearr.AuditStepArrDelete, triagearr.AuditOutcomeFailed, kind, lk.FileID, truncate(err.Error()))
 			a.markRemaining(ctx, actionID, links[i+1:])

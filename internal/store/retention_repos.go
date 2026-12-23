@@ -163,7 +163,7 @@ func (s *Store) ForgetTorrent(ctx context.Context, hash triagearr.Hash) error {
 }
 
 // EnforceRetention drops snapshots_raw and snapshots_daily rows older than
-// their respective horizons. Returns the count of rows deleted per table.
+// their respective horizons (disk_pressure follows the daily one). Returns the count of rows deleted per table.
 func (s *Store) EnforceRetention(ctx context.Context, rawHorizon, dailyHorizon time.Duration) (rawDeleted, dailyDeleted int, err error) {
 	now := time.Now().UTC()
 	if rawHorizon > 0 {
@@ -181,6 +181,9 @@ func (s *Store) EnforceRetention(ctx context.Context, rawHorizon, dailyHorizon t
 		}
 		n, _ := res.RowsAffected()
 		dailyDeleted = int(n)
+		if _, err := s.writer.ExecContext(ctx, `DELETE FROM disk_pressure WHERE ts < ?`, ts(now.Add(-dailyHorizon))); err != nil {
+			return 0, 0, fmt.Errorf("retention on disk_pressure: %w", err)
+		}
 	}
 	return rawDeleted, dailyDeleted, nil
 }

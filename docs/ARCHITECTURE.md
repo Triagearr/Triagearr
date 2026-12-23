@@ -62,6 +62,8 @@ sequenceDiagram
     participant T as Torrent client API
 
     D->>A: candidate (hash + arr_file_ids)
+    A->>T: list files (torrent still there?)
+    A->>FS: preflight stat → nlink ≤ 2? otherwise skip, nothing deleted
     A->>Arr: DELETE episodeFile/movieFile (deleteFiles=true)
     Arr-->>A: ok — *arr hardlink removed
     A->>FS: stat save_path → nlink?
@@ -200,6 +202,8 @@ The decider:
 For each candidate, the Actor performs an atomic sequence:
 
 ```
+0. preflight: the client still has the torrent and no file has more links than
+   torrent + *arr import; otherwise stop here, before anything is deleted
 a. lookup arr_media_id → call *arr API: DELETE /api/v3/movie/{id}?deleteFiles=true
    (or equivalent for series/episode/album/...)
 b. wait for *arr to confirm the file is gone

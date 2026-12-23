@@ -180,3 +180,40 @@ func TestDelete_5xx_Transient(t *testing.T) {
 	require.Error(t, err)
 	require.True(t, errors.Is(err, triagearr.ErrTransient))
 }
+
+func TestExpiredSession_LogsInAgainWithinTheCall(t *testing.T) {
+	var logins, lists int
+	srv := newServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v2/auth/login" {
+			logins++
+			_, _ = w.Write([]byte("Ok."))
+			return
+		}
+		lists++
+		if lists == 2 {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	c, err := qbit.New(qbit.Options{BaseURL: srv.URL, Username: "u", Password: "p"})
+	require.NoError(t, err)
+	for range 2 {
+		_, err = c.ListTorrents(context.Background())
+		require.NoError(t, err)
+	}
+	require.Equal(t, 2, logins)
+}
+
+func TestForbiddenWithoutCredentials_FailsAtOnce(t *testing.T) {
+	var hits int
+	srv := newServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	c, err := qbit.New(qbit.Options{BaseURL: srv.URL})
+	require.NoError(t, err)
+	_, err = c.ListTorrents(context.Background())
+	require.Error(t, err)
+	require.Equal(t, 1, hits)
+}

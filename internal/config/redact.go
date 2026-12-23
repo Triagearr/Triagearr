@@ -7,7 +7,7 @@ package config
 // Secrets covered:
 //   - TorrentClients.<kind>.Password
 //   - Arrs.<type>.APIKey
-//   - Notifications.Telegram.BotToken
+//   - Notifications.*: tokens, passwords, webhook URLs and signing secret
 //
 // Non-secret values (URLs, names, intervals, etc.) are preserved verbatim so
 // the UI can still display effective config.
@@ -20,8 +20,19 @@ func (c Config) Redacted() Config {
 		}
 	})
 
-	if out.Notifications.Telegram.BotToken != "" {
-		out.Notifications.Telegram.BotToken = RedactedPlaceholder
+	// Webhook URLs embed their token, so the whole URL is the secret.
+	for _, secret := range []*string{
+		&out.Notifications.Telegram.BotToken,
+		&out.Notifications.Discord.WebhookURL,
+		&out.Notifications.Ntfy.Password,
+		&out.Notifications.Email.Password,
+		&out.Notifications.Slack.WebhookURL,
+		&out.Notifications.Webhook.URL,
+		&out.Notifications.Webhook.Secret,
+	} {
+		if *secret != "" {
+			*secret = RedactedPlaceholder
+		}
 	}
 
 	out.Arrs.EachPtr(func(_ string, inst *ArrInstanceConfig) {

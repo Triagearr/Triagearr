@@ -60,6 +60,10 @@ type DeleteOpts struct {
 // sentinel via errors.Join so callers can detect it with errors.Is.
 var ErrTransient = errors.New("transient upstream failure")
 
+// ErrNotFound marks an upstream 404 on a DELETE. The goal state (file absent)
+// already holds, so the Actor records it and moves on instead of aborting.
+var ErrNotFound = errors.New("not found upstream")
+
 // ArrInstance is the contract every *arr client implements.
 //
 // Deletion is per-file (episodeFile/movieFile) and lives on the optional

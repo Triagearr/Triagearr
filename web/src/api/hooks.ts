@@ -308,12 +308,17 @@ export function usePreviewRun(enabled: boolean, refetchInterval?: number) {
 // strips candidates (handlers_runs.go), so the detail panel must call this
 // when the user selects a run — relying on useRuns().find() leaves
 // run.candidates undefined and the dry-run plan invisible.
-export function useRun(id: number | undefined, refetchInterval?: number) {
+// It polls on its own status, not the list's: the list may see the run finish
+// first, which would freeze this panel on a stale "running".
+export function useRun(id: number | undefined) {
   return useQuery({
     queryKey: id != null ? queryKeys.run(id) : ["run", "noop"],
     queryFn: () => apiFetch(`/api/v1/runs/${id}`, RunResponse),
     enabled: Boolean(id),
-    refetchInterval,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === "pending" || status === "running" ? 3_000 : false;
+    },
   });
 }
 

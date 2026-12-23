@@ -120,14 +120,14 @@ func (c *Client) ensureLogin(ctx context.Context) error {
 	return nil
 }
 
-// getJSON logs in once, then retries the GET on transport failures and
+// getJSON logs in if needed, then retries the GET on expired sessions, transport failures and
 // retryable status codes (ADR-0027) so a transient qBit blip doesn't sink a
 // poll tick. The Actor relies on this for its single-shot TorrentFiles read.
 func (c *Client) getJSON(ctx context.Context, path string, out any) error {
-	if err := c.ensureLogin(ctx); err != nil {
-		return err
-	}
 	return retry.Do(ctx, func() error {
+		if err := c.ensureLogin(ctx); err != nil {
+			return err
+		}
 		return c.doGet(ctx, path, out)
 	}, retry.WithSleep(c.sleep))
 }
@@ -145,12 +145,15 @@ func (c *Client) doGet(ctx context.Context, path string, out any) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusForbidden {
-		// Session expired — force re-login next call. Not retried here: ensureLogin
-		// already ran for this call, so a same-loop retry would re-fail identically.
+		// Session expired — drop it so the retry logs in again. Without
+		// credentials there is nothing to renew: fail at once.
 		c.mu.Lock()
 		c.loggedIn = false
 		c.mu.Unlock()
-		return fmt.Errorf("qbit: GET %s: HTTP 403 (session expired)", path)
+		if c.username == "" {
+			return fmt.Errorf("qbit: GET %s: HTTP 403 (authentication required)", path)
+		}
+		return fmt.Errorf("qbit: GET %s: HTTP 403 (session expired): %w", path, triagearr.ErrTransient)
 	}
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)

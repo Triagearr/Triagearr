@@ -42,12 +42,7 @@ function ActionsPage() {
 
   const runList = runs.data?.runs ?? [];
   const runListEntry = runList.find((r) => r.run_id === selectedRunId) ?? null;
-  // Poll the detail only while the selected run is still in flight; terminal
-  // runs are fetched once and left alone.
-  const selectedRunDetail = useRun(
-    selectedRunId ?? undefined,
-    runListEntry && isInFlight(runListEntry) ? 3_000 : undefined,
-  );
+  const selectedRunDetail = useRun(selectedRunId ?? undefined);
   const selectedRun = selectedRunDetail.data ?? runListEntry;
   const hasLive = runList.some(isInFlight);
   const liveBusy = trigger.isPending || hasLive;
@@ -123,6 +118,7 @@ function ActionsPage() {
               >
                 <div className="runrow-top">
                   {inf && <span className="dot amber pulse" />}
+                  {r.status === "stopped"   && <span className="dot amber" />}
                   {r.status === "aborted"   && <span className="dot red" />}
                   {r.status === "completed" && <span className="dot green" />}
                   <span style={{ fontFamily: "'Geist Mono',ui-monospace,monospace" }}>#{r.run_id}</span>

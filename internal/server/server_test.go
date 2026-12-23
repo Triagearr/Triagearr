@@ -194,3 +194,21 @@ func TestPostRun_LiveBody_DaemonDryRun_ForcedDryRun(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	require.Equal(t, "dry-run", body["mode"])
 }
+
+// Auth is opt-in: a page on another site must not be able to start a run.
+func TestCrossOriginWritesRejected(t *testing.T) {
+	_, _, h := buildSrv(t, "")
+	post := func(headers map[string]string) int {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "http://triagearr.lan/api/v1/runs", nil)
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Code
+	}
+	require.Equal(t, http.StatusForbidden, post(map[string]string{"Sec-Fetch-Site": "cross-site"}))
+	require.Equal(t, http.StatusForbidden, post(map[string]string{"Origin": "http://evil.example"}))
+	require.NotEqual(t, http.StatusForbidden, post(map[string]string{"Origin": "http://triagearr.lan"}))
+	require.NotEqual(t, http.StatusForbidden, post(nil), "curl and scripts send neither header")
+}

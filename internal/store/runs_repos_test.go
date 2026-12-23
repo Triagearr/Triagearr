@@ -107,3 +107,25 @@ func TestRunItems_CascadeOnRunDelete(t *testing.T) {
 	require.NoError(t, s.DB().Get(&n, `SELECT COUNT(*) FROM run_items WHERE run_id = ?`, id))
 	require.Equal(t, 0, n)
 }
+
+func TestAbortInterruptedRuns(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	add := func(mode triagearr.RunMode, status string) int64 {
+		id, err := s.InsertRun(ctx, triagearr.Run{
+			TriggeredBy: triagearr.RunTriggerCLI, TriggeredAt: time.Now().UTC(), Mode: string(mode), Status: status,
+		})
+		require.NoError(t, err)
+		return id
+	}
+	running, done := add(triagearr.RunModeLive, "running"), add(triagearr.RunModeLive, "completed")
+
+	n, err := s.AbortInterruptedRuns(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
+	for id, want := range map[int64]string{running: "aborted", done: "completed"} {
+		r, _, err := s.GetRun(ctx, id)
+		require.NoError(t, err)
+		require.Equal(t, want, r.Status)
+	}
+}

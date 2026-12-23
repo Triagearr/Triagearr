@@ -112,6 +112,16 @@ func (s *Store) UpdateAuthPassword(ctx context.Context, id int64, passwordHash s
 	return nil
 }
 
+// DeleteOtherAuthSessions revokes every session of a user except keepTokenHash.
+func (s *Store) DeleteOtherAuthSessions(ctx context.Context, userID int64, keepTokenHash string) error {
+	if _, err := s.writer.ExecContext(ctx, `
+		DELETE FROM auth_sessions WHERE user_id = ? AND token_hash <> ?
+	`, userID, keepTokenHash); err != nil {
+		return fmt.Errorf("revoking other auth_sessions: %w", err)
+	}
+	return nil
+}
+
 // DeleteAuthUser removes the user (cascades sessions).
 func (s *Store) DeleteAuthUser(ctx context.Context, id int64) error {
 	if _, err := s.writer.ExecContext(ctx, `DELETE FROM auth_users WHERE id = ?`, id); err != nil {

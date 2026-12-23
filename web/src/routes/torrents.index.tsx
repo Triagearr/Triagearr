@@ -126,16 +126,14 @@ function TorrentsPage() {
   const isPhone = useIsPhone();
 
   const onSort = useCallback((field: string) => {
-    setSort((prevSort) => {
-      if (prevSort === field) {
-        setOrder((o) => (o === "asc" ? "desc" : "asc"));
-        return prevSort;
-      }
+    if (sort === field) {
+      setOrder((o) => (o === "asc" ? "desc" : "asc"));
+    } else {
+      setSort(field);
       setOrder(defaultOrder(field));
-      return field;
-    });
+    }
     setOffset(0);
-  }, []);
+  }, [sort]);
 
   const openDetail = useCallback(
     (hash: string) => navigate({ to: "/torrents", search: { detail: hash } }),
@@ -245,7 +243,7 @@ function TorrentsPage() {
         {/* Pagination */}
         <div className="pagination">
           <span style={{ fontFamily: "'Geist Mono',ui-monospace,monospace" }}>
-            {(offset + 1).toLocaleString()}–{Math.min(offset + limit, total).toLocaleString()}
+            {Math.min(offset + 1, total).toLocaleString()}–{Math.min(offset + limit, total).toLocaleString()}
           </span>
           <span style={{ color: "var(--fg-4)" }}>/</span>
           <span style={{ fontFamily: "'Geist Mono',ui-monospace,monospace" }}>{total.toLocaleString()}</span>

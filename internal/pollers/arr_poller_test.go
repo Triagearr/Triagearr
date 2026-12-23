@@ -175,3 +175,51 @@ func TestArrPoller_UnhealthyInstanceSkipsListMedia(t *testing.T) {
 	cancel()
 	<-done
 }
+
+func TestArrPoller_PrunesVanishedFilesAndMedia(t *testing.T) {
+	ctx := context.Background()
+	s := openStoreForArrTest(t)
+	file := func(id, media int64) triagearr.MediaFile {
+		return triagearr.MediaFile{ArrType: triagearr.ArrTypeRadarr, FileID: id, MediaID: triagearr.MediaID(media), Path: "/m"}
+	}
+	item := func(id int64) triagearr.MediaItem {
+		return triagearr.MediaItem{ID: triagearr.MediaID(id), ArrType: triagearr.ArrTypeRadarr, Title: "x"}
+	}
+	arr := &fakeRichArr{
+		fakeArr:      fakeArr{typ: triagearr.ArrTypeRadarr, healthy: true, items: []triagearr.MediaItem{item(1), item(2)}},
+		filesByMedia: map[triagearr.MediaID][]triagearr.MediaFile{1: {file(10, 1)}, 2: {file(20, 2)}},
+	}
+	poll := func() {
+		runCtx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+		defer cancel()
+		p := &pollers.ArrPoller{Instances: []triagearr.ArrInstance{arr}, Store: s, Interval: time.Hour}
+		require.NoError(t, p.Run(runCtx))
+	}
+	files := func(media int64) []int64 {
+		rows, err := s.ListMediaFilesByMedia(ctx, triagearr.ArrTypeRadarr, triagearr.MediaID(media))
+		require.NoError(t, err)
+		ids := make([]int64, 0, len(rows))
+		for _, r := range rows {
+			ids = append(ids, r.FileID)
+		}
+		return ids
+	}
+	poll()
+	require.Equal(t, []int64{10}, files(1))
+	require.Equal(t, []int64{20}, files(2))
+
+	// Movie 1 upgraded (new file id), movie 2 removed from the library.
+	arr.items = []triagearr.MediaItem{item(1)}
+	arr.filesByMedia = map[triagearr.MediaID][]triagearr.MediaFile{1: {file(11, 1)}}
+	poll()
+	require.Equal(t, []int64{11}, files(1))
+	require.Empty(t, files(2))
+	n, err := s.CountMedia(ctx, triagearr.ArrTypeRadarr)
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
+
+	// An empty answer must not wipe the map.
+	arr.items = nil
+	poll()
+	require.Equal(t, []int64{11}, files(1))
+}

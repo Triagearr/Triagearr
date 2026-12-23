@@ -127,8 +127,8 @@ CREATE TABLE media (
     last_seen  TIMESTAMP NOT NULL,
     PRIMARY KEY (arr_type, id)
 );
--- No index on media.last_seen: media is upserted but never pruned or sorted by
--- it (unlike torrents), and every read enters by the PK (arr_type, id).
+-- No index on media.last_seen: the per-poll prune scans one small arr_type
+-- range, and every read enters by the PK (arr_type, id).
 
 CREATE TABLE media_files (
     arr_type  TEXT      NOT NULL,

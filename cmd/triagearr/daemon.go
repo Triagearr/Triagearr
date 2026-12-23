@@ -53,6 +53,17 @@ func serveAction(ctx context.Context, cmd *cli.Command) error {
 		return fmt.Errorf("opening run lock: %w", err)
 	}
 	defer func() { _ = runLock.Close() }()
+	// A crash or power cut mid-run leaves its record "running" forever. Holding
+	// the lock proves no CLI run is the one in flight.
+	if runLock.TryAcquire() {
+		n, err := s.AbortInterruptedRuns(ctx)
+		runLock.Release()
+		if err != nil {
+			slog.Warn("closing interrupted runs failed", "err", err)
+		} else if n > 0 {
+			slog.Warn("interrupted live runs marked aborted", "count", n)
+		}
+	}
 
 	signalCtx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

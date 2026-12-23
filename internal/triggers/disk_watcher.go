@@ -5,6 +5,7 @@
 package triggers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -128,6 +129,12 @@ func (w *DiskWatcher) tick(ctx context.Context, grace time.Duration) error {
 	if snap == nil {
 		return nil // no sample recorded yet
 	}
+	// Never delete on a measurement that stopped being refreshed (unmounted
+	// volume, failing statfs): the free space may have changed since.
+	if age := w.now().Sub(snap.Timestamp); !snap.Timestamp.IsZero() && age > w.maxSampleAge() {
+		slog.Warn("disk sample is stale, skipping pressure check", "age", age.String(), "path", w.Rule.Path)
+		return nil
+	}
 	under := snap.FreePercent < w.Rule.ThresholdFreePercent
 	wasUnder := w.firingNow
 	w.firingNow = under
@@ -150,6 +157,11 @@ func (w *DiskWatcher) tick(ctx context.Context, grace time.Duration) error {
 	}
 	w.lastFire = now
 	return nil
+}
+
+// maxSampleAge allows a few missed disk polls before a sample is distrusted.
+func (w *DiskWatcher) maxSampleAge() time.Duration {
+	return max(3*w.Interval, 15*time.Minute)
 }
 
 func (w *DiskWatcher) fire(ctx context.Context, snap triagearr.DiskUsage) error {
@@ -302,6 +314,8 @@ func (w *DiskWatcher) notifyRun(ctx context.Context, snap triagearr.DiskUsage, r
 	for i, a := range actions {
 		hashes[i] = a.TorrentHash
 	}
+	// Reaped torrents have already left the torrents table: the action's own
+	// name snapshot is the source, the lookup only fills older blanks.
 	names, err := w.Store.TorrentNamesByHashes(ctx, hashes)
 	if err != nil {
 		slog.Warn("notify: resolving torrent names failed", "run_id", runID, "err", err)
@@ -329,7 +343,7 @@ func (w *DiskWatcher) notifyRun(ctx context.Context, snap triagearr.DiskUsage, r
 	}
 	for _, a := range actions {
 		report.Items = append(report.Items, notify.ReportItem{
-			Name:      names[a.TorrentHash],
+			Name:      cmp.Or(a.TorrentName, names[a.TorrentHash]),
 			Hash:      a.TorrentHash,
 			SizeBytes: sizeByHash[a.TorrentHash],
 			Status:    a.Status,

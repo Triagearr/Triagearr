@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Actor preflight.** The torrent's existence and its hardlink count are now checked *before* the *arr delete, not only after. A torrent gone from the client, or a cross-seed added since the last poll, no longer costs the library copy.
+- Files and media removed or upgraded in an *arr are pruned from the store on each poll, and an *arr 404 on delete counts as "already gone". Torrents linked to a vanished file used to fail on every run.
+- Torrents the client no longer lists, and unfinished downloads, are never candidates.
+- The disk-pressure trigger ignores a disk measurement that stopped being refreshed.
+- Run notifications name the deleted torrents instead of showing their hash.
+- Live runs interrupted by a crash are marked `aborted` at startup instead of staying `running`.
+- An expired qBittorrent session is renewed within the same call.
+- A scoring weight set to `0` is honoured instead of reverting to its default.
+- `run --live` without a usable torrent client no longer records a "completed" run.
+- Web: unsaved settings survive a tab switch, a finished run no longer stays "running" on screen, and a failed preview says so.
+
+### Security
+
+- Cross-origin writes are rejected (`http.CrossOriginProtection`). With built-in auth off, any website open in the operator's browser could start a live run. A plain-HTTP reverse proxy must forward the original `Host`.
+- `GET /api/v1/config` redacts every notification secret, not just the Telegram token.
+- Changing the password revokes the other sessions; JSON request bodies are capped at 1 MiB.
+- Pins patched `es-toolkit` and `semver`; Vite 8.4 fixes a critical dev-server advisory.
+
+### Changed
+
+- `disk_pressure` samples follow the daily snapshot retention instead of growing forever.
+- Go and web dependencies refreshed, release built with Go 1.26.12. `apprise-go` stays at 0.2.8.
+
 ## [1.0.0-rc6] - 2026-10-29
 
 ### Changed

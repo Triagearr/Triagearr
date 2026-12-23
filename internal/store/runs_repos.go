@@ -73,6 +73,18 @@ func (s *Store) MarkRunStopped(ctx context.Context, id int64) error {
 		string(triagearr.StopUserStopped))
 }
 
+// AbortInterruptedRuns closes live runs a dead process left "pending" or
+// "running". Callers must hold the run lock, so no such run can still be alive.
+func (s *Store) AbortInterruptedRuns(ctx context.Context) (int, error) {
+	res, err := s.writer.ExecContext(ctx,
+		`UPDATE runs SET status = 'aborted' WHERE mode = 'live' AND status IN ('pending', 'running')`)
+	if err != nil {
+		return 0, fmt.Errorf("aborting interrupted runs: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
 // updateRun runs a single-row UPDATE against runs keyed by id (passed last) and
 // reports "run not found" when nothing matched, sparing each marker the same
 // exec/rows-affected boilerplate.
@@ -168,6 +180,10 @@ type TorrentBasic struct {
 	Hash     string `db:"hash"`
 	SavePath string `db:"save_path"`
 	Size     int64  `db:"size"`
+	// LastSeen is the client poll that last listed the torrent; State is qBit's
+	// state at the latest snapshot ("" when none).
+	LastSeen time.Time `db:"last_seen"`
+	State    string    `db:"state"`
 }
 
 // ListTorrentsBasic returns every torrent in the store, slim columns only.
@@ -175,7 +191,10 @@ type TorrentBasic struct {
 func (s *Store) ListTorrentsBasic(ctx context.Context) ([]TorrentBasic, error) {
 	var rows []TorrentBasic
 	if err := s.reader.SelectContext(ctx, &rows, `
-		SELECT hash, save_path, size FROM torrents
+		SELECT t.hash, t.save_path, t.size, t.last_seen,
+		       COALESCE((SELECT s.state FROM snapshots_raw s
+		                 WHERE s.torrent_hash = t.hash ORDER BY s.ts DESC LIMIT 1), '') AS state
+		FROM torrents t
 	`); err != nil {
 		return nil, fmt.Errorf("listing torrents basic: %w", err)
 	}

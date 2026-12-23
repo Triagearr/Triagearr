@@ -179,3 +179,22 @@ func TestPlan_FiltersCrossSeed(t *testing.T) {
 
 // keep time import used in build matrix where stdlib gets flagged unused.
 var _ = time.Now
+
+func TestPlan_SkipsGhostsAndUnfinishedDownloads(t *testing.T) {
+	now := time.Now()
+	src := &fakeSrc{
+		disk: &triagearr.DiskUsage{TotalBytes: 1000, FreePercent: 0},
+		scores: []store.ScoreRow{
+			{Hash: "ghost", Score: 9}, {Hash: "dl", Score: 8}, {Hash: "ok", Score: 7},
+		},
+		torrents: []store.TorrentBasic{
+			{Hash: "ghost", SavePath: "/data", Size: 1, LastSeen: now.Add(-time.Hour), State: "stalledUP"},
+			{Hash: "dl", SavePath: "/data", Size: 1, LastSeen: now, State: "stalledDL"},
+			{Hash: "ok", SavePath: "/data", Size: 1, LastSeen: now, State: "stalledUP"},
+		},
+	}
+	plan, err := decider.New(src).Plan(context.Background(), decider.Volume{Path: "/data", TargetFreePercent: 50})
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 1)
+	require.Equal(t, triagearr.Hash("ok"), plan.Items[0].TorrentHash)
+}

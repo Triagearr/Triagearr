@@ -339,6 +339,7 @@ The UI renders this as a horizontal bar chart with positive/negative contributio
 
 - **Too aggressive (deletes good seeds)?** Increase the global `rare_threshold` in `scoring_defaults` (or per-tracker), increase `seeders_low_guard` magnitude.
 - **Too conservative (never deletes anything)?** Decrease `upload_velocity_inv` weight; check if HnR window is excessively long; check the per-tracker `min_seed_days` and `min_ratio` in `tracker_policies` (or the conservative defaults — 1.0 / 30 days — may be biting on freshly-grabbed torrents).
+- **Want a factor out of the picture?** Set its weight to `0`; only an absent key falls back to the default. The HnR veto is not a weight and stays on.
 - **Want age to matter more?** Bump `age_days` weight to 0.5 or 1.0.
 - **Want to favor older content harshly?** Add an exponential age factor in V2 (`age_days_exp` with default 0, optional).
 

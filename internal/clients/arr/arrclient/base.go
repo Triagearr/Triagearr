@@ -187,6 +187,9 @@ func (c *BaseClient) DeleteFile(ctx context.Context, basePath string, fileID int
 	if resp.StatusCode >= 500 {
 		return fmt.Errorf("%s: DELETE %s: HTTP %d: %s: %w", c.label, path, resp.StatusCode, string(body), triagearr.ErrTransient)
 	}
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("%s: DELETE %s: HTTP %d: %s: %w", c.label, path, resp.StatusCode, string(body), triagearr.ErrNotFound)
+	}
 	return fmt.Errorf("%s: DELETE %s: HTTP %d: %s", c.label, path, resp.StatusCode, string(body))
 }
 

@@ -224,3 +224,46 @@ func TestDiskWatcher_NoFireWhenAboveThreshold(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, runs)
 }
+
+func TestDiskWatcher_StaleSampleDoesNotFire(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	clock := time.Now().UTC()
+	w := newWatcher(s, &clock)
+	seedScoredTorrent(t, s, "a", "/data/dl", 5, 100)
+	seedDisk(t, s, 5)
+
+	clock = clock.Add(4 * time.Hour) // three missed intervals
+	require.NoError(t, w.tick(ctx, time.Hour))
+	runs, err := s.ListRuns(ctx, store.ListRunsOpts{})
+	require.NoError(t, err)
+	require.Empty(t, runs)
+}
+
+// A reaped torrent leaves the torrents table before the report is built.
+func TestDiskWatcher_NotifyRun_NamesReapedTorrent(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	clock := time.Now().UTC()
+	w := newWatcher(s, &clock)
+	fn := &fakeNotifier{}
+	w.Notifier = notify.NewDispatcher(fn)
+
+	runID, err := s.InsertRun(ctx, triagearr.Run{
+		TriggeredBy: triagearr.RunTriggerDiskPressure, TriggeredAt: clock,
+		Mode: "live", StopReason: triagearr.StopNoMoreCandidates, Status: "completed",
+	})
+	require.NoError(t, err)
+	items := []triagearr.RunItem{{RunID: runID, Rank: 0, TorrentHash: "feedface", SizeBytes: 1}}
+	require.NoError(t, s.InsertRunItems(ctx, runID, items))
+	id, err := s.InsertAction(ctx, triagearr.Action{
+		RunID: runID, Rank: 0, TorrentHash: "feedface", TorrentName: "Some.Movie.2019",
+		StartedAt: clock, Status: triagearr.ActionRunning,
+	})
+	require.NoError(t, err)
+	require.NoError(t, s.FinishAction(ctx, id, triagearr.ActionSucceeded, clock, 1))
+
+	w.notifyRun(ctx, triagearr.DiskUsage{Path: "/data"}, runID, triagearr.RunModeLive, items)
+	require.Len(t, fn.got, 1)
+	require.Contains(t, fn.got[0].Text, "Some.Movie.2019")
+}

@@ -126,7 +126,11 @@ qbit_files     = qbit.Files(H)               # [f1, f2, ..., fN]
 arr_targets    = linker.ArrImports(H)        # [{instance, file_id, imported_path} ...]
                                               # — often < N (some files may NOT be *arr-imported)
 
-# T3 — fan out *arr deletes
+# Preflight — same sweep as T3.5, before anything irreversible
+ceiling = 2 if arr_targets else 1             # torrent + *arr import
+if H unknown to qBit: ABORT; if any nlink(f) > ceiling: SKIP
+
+# T3 — fan out *arr deletes (a 404 counts as deleted: the file is already gone)
 for (instance, file_id) in arr_targets:
   POST {instance} DELETE /api/v3/{episodefile|moviefile}/{file_id}
   → on failure: retry, then ABORT the whole candidate
