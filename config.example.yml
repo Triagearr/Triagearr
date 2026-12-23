@@ -57,7 +57,7 @@ arrs:
     poll: true             # read state from this instance
     act: false             # ❗ leave false until you've validated dry-run output
     tags_exclude: [triagearr-keep]
-    categories_only: []
+    categories_only: []    # not applied yet
 
   radarr:
     enabled: true
@@ -95,7 +95,7 @@ torrent_clients:
 # Maintainerr (V2, optional)
 # -----------------------------------------------------------------------------
 # Read-only mirroring of Maintainerr collections so Triagearr can be aware of
-# what Maintainerr plans to delete. Does not affect V1 behavior.
+# what Maintainerr plans to delete. Not implemented yet: ignored.
 maintainerr:
   enabled: false
   url: http://maintainerr:6246

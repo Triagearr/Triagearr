@@ -103,7 +103,7 @@ arrs:
     poll: true                       # read state from this instance
     act: false                       # ❗ destructive opt-in, per kind
     tags_exclude: [triagearr-keep]   # *arr tags that protect media
-    categories_only: []              # optional category filter
+    categories_only: []              # not applied yet
 
   radarr:
     enabled: true
@@ -131,7 +131,7 @@ arrs:
 | `poll` | bool | `true` | Read-only access. |
 | `act` | bool | `false` | Permission to delete media via this instance. |
 | `tags_exclude` | []string | `[]` | Media tagged with any of these is never deleted. |
-| `categories_only` | []string | `[]` | If non-empty, only media in these categories are considered. |
+| `categories_only` | []string | `[]` | **Not applied yet**: accepted and ignored. To protect a category, use `category_exclude` on the torrent client. |
 | `timeout` | duration | `30s` | HTTP timeout per call. |
 
 ## `torrent_clients` — one instance per kind (ADR-0025)
@@ -159,7 +159,7 @@ torrent_clients:
 
 ## `maintainerr` *(V2, optional)*
 
-Read-only mirroring of Maintainerr collections, used to (a) cross-check that Triagearr's verdict aligns with Maintainerr's plan, and (b) honor a media item's "scheduled to delete" status in Maintainerr by potentially fast-tracking it.
+**Not implemented**: this block and `polling.maintainerr_interval` are accepted and ignored. Planned: read-only mirroring of Maintainerr collections, used to (a) cross-check that Triagearr's verdict aligns with Maintainerr's plan, and (b) honor a media item's "scheduled to delete" status in Maintainerr by potentially fast-tracking it.
 
 ```yaml
 maintainerr:

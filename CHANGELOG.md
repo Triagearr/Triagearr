@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Protecting a torrent during a scoring pass could be undone until the next pass.
 - Cross-seeded torrents whose library file had since been upgraded were elected, then refused, on every run.
 - `config.example.yml` starts as is: Telegram variables are optional, the API listens where a container can publish it, and the `triggers` block, which nothing read, is gone.
+- Documentation says which settings are accepted but do nothing yet (`categories_only`, `maintainerr`), and warns that an *arr recycle bin on the same filesystem keeps the space occupied.
 - Documentation matches the code again: quick start, image tags, notification providers, contributor setup, and no more promise of an automatic database backup before a migration (there is none).
 
 ## [1.0.0-rc7] - 2026-12-23

@@ -86,18 +86,12 @@ If Triagearr decides to delete the media:
 1. *arr deletes its copy → nlink 3 → 2
 2. Triagearr stats /torrents/main/Foo.mkv → nlink == 2 (NOT 1)
    → conclusion: another torrent shares this file
-3. Decision per config `action.cross_seed.on_conflict`:
-   - skip:        log, leave both torrents alive, abort qbit step
-                  → media is gone, both torrents will eventually fail
-                  → least surprise but leaves orphans
-   - warn_only:   delete torrent A metadata (qbit) but NOT files (deleteFiles=false)
-                  → torrent A stops seeding, torrent B keeps seeding
-                  → cleanest unless you really wanted both trackers
-   - force_delete: delete torrent A with files → torrent B errors (file missing)
-                   → not recommended, included for completeness
+3. Skip: the torrent stays in the client, its action is recorded as `skipped_cross_seed`
 ```
 
-V1 default: `skip` (safest). The dashboard surfaces cross-seed conflicts so the user can decide.
+In practice Triagearr sees this coming: it counts the links before touching anything, and `nlink > 2` (torrent + *arr) stops there, library copy included. The check above only matters when a link appears during the deletion. There is no setting to delete anyway.
+
+**Recycle bin.** An *arr recycle bin on the same filesystem keeps a hardlink too: the *arr delete then only moves the file, the check above still finds `nlink == 2`, and the run frees nothing while the title leaves the library. Turn the recycle bin off, or put it on another filesystem, on the instances Triagearr may act on.
 
 ### Stale linking
 
@@ -143,8 +137,8 @@ for (instance, file_id) in arr_targets:
 for f in qbit_files:
   nlink = stat(f.path).nlink
   if nlink > 1:
-    apply on_conflict   # cross-seed, upgrade, or external hardlink we don't own
-                        # skip → ABORT the qbit-delete, keep the torrent alive
+    skip   # cross-seed, upgrade, or external hardlink we don't own:
+           # no qbit-delete, keep the torrent alive
 
 # T4 — qBit delete is whole-torrent
 POST qbit /api/v2/torrents/delete?hashes=H&deleteFiles=true
@@ -156,14 +150,14 @@ The per-file stat is the safety net. A torrent-level "is nlink right?" question 
 
 1. **Partial import.** 10-episode pack, *arr imported 8 (2 skipped for quality). `arr_targets` has 8 entries; the other 2 files were already `nlink=1`. T3 deletes 8 *arr-side → all 10 reach `nlink=1`. T4 frees everything. ✅
 2. **Upgrade.** Sonarr replaced S01E03 with a higher-quality grab from a different release. The original file in the pack is no longer linked to anything in `/media/`. `arr_targets` simply has no entry for that file (the linker finds no `arr_imports` row). Its nlink was already 1. Same path as case 1. ✅
-3. **Cross-seed.** Pack S01 exists on tracker A (torrent H1) AND tracker B (torrent H2), same inodes. Files start at `nlink=3` (qbit×2 + arr×1). T3 *arr deletes → `nlink=2`. The T3.5 re-stat sees `nlink=2`, `on_conflict: skip` (default) → ABORT, H1 stays alive. Marked `skipped_cross_seed` in `audit_log`. H2 will be scored independently on a later run. ✅
+3. **Cross-seed.** Pack S01 exists on tracker A (torrent H1) AND tracker B (torrent H2), same inodes. Files start at `nlink=3` (qbit×2 + arr×1). The preflight sees `nlink=3`, more than torrent + *arr: nothing is deleted, H1 stays alive. Marked `skipped_cross_seed` in `audit_log`. H2 will be scored independently on a later run. ✅
 4. **Partial *arr failure.** 8/10 deletes OK, the 9th returns 500. Retry ×3, hard fail. ABORT. Resulting state: 8 *arr files removed (`nlink=1`), 2 still linked (`nlink=2`), qBit torrent intact and seeding. Disk: **zero bytes freed** (every nlink ≥ 1). `audit_log` notes `partial_arr_delete, aborted`. *arr re-monitors the 8 missing episodes and re-grabs them — not pretty, but no data loss and no broken seed obligation.
 5. **Multi-instance.** Same file imported by Sonarr AND a second "Sonarr 4K" instance. `arr_targets` has 2 entries pointing at one qbit file. T3 deletes both. If only one succeeds, you fall through to case 4.
 6. **Music album / multi-CD.** Identical mechanics to season packs, just 12 tracks instead of 10 episodes. No special-casing.
 
 #### Conflict policy is per-file, not per-torrent
 
-If 9/10 files have `nlink=1` and a single file has `nlink=2` (cross-seed on just one track), `on_conflict: skip` aborts the **whole torrent**. There is no half-delete primitive at the qBit layer — `deleteFiles=true` is all-or-nothing. The conservative semantic is "if any file would harm someone else, leave the torrent alone."
+If 9/10 files have `nlink=1` and a single file has `nlink=2` (cross-seed on just one track), Triagearr skips the **whole torrent**. There is no half-delete primitive at the qBit layer — `deleteFiles=true` is all-or-nothing. The conservative semantic is "if any file would harm someone else, leave the torrent alone."
 
 #### Audit log granularity
 
