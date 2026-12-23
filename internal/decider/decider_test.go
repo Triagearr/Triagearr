@@ -18,7 +18,7 @@ type fakeSrc struct {
 	torrents   []store.TorrentBasic
 	disk       *triagearr.DiskUsage
 	maxN       map[triagearr.Hash]int64
-	arrImports map[triagearr.Hash]struct{}
+	arrImports map[triagearr.Hash][]triagearr.ArrType
 }
 
 func (f *fakeSrc) ListScores(_ context.Context, _ store.ListScoresOpts) ([]store.ScoreRow, error) {
@@ -42,10 +42,7 @@ func (f *fakeSrc) MaxNlinkByHashes(_ context.Context, hashes []triagearr.Hash) (
 	}
 	return out, nil
 }
-func (f *fakeSrc) HashesWithArrImports(_ context.Context) (map[triagearr.Hash]struct{}, error) {
-	if f.arrImports == nil {
-		return map[triagearr.Hash]struct{}{}, nil
-	}
+func (f *fakeSrc) ArrTypesByHash(_ context.Context) (map[triagearr.Hash][]triagearr.ArrType, error) {
 	return f.arrImports, nil
 }
 
@@ -154,7 +151,7 @@ func TestPlan_FiltersCrossSeed(t *testing.T) {
 		scores: []store.ScoreRow{
 			{Hash: "a", Score: 100}, // cross-seed (nlink=3) → filtered
 			{Hash: "b", Score: 90},  // arr-managed, nlink=2 (qBit+*arr) → kept
-			{Hash: "c", Score: 80},  // unsampled (no nlink row) → kept, T3.5 will catch
+			{Hash: "c", Score: 80},  // unsampled (no nlink row) → kept, the nlink re-check will catch
 			{Hash: "d", Score: 70},  // qbit-only nlink=2 → filtered (stricter ceiling)
 		},
 		torrents: []store.TorrentBasic{
@@ -165,7 +162,7 @@ func TestPlan_FiltersCrossSeed(t *testing.T) {
 		},
 		disk:       &triagearr.DiskUsage{TotalBytes: 100 * uint64(oneGiB), FreePercent: 0},
 		maxN:       map[triagearr.Hash]int64{"a": 3, "b": 2, "d": 2},
-		arrImports: map[triagearr.Hash]struct{}{"a": {}, "b": {}}, // d is qbit-only
+		arrImports: map[triagearr.Hash][]triagearr.ArrType{"a": {triagearr.ArrTypeSonarr}, "b": {triagearr.ArrTypeSonarr}}, // d is qbit-only
 	}
 	d := decider.New(src)
 	plan, err := d.Plan(context.Background(), decider.Volume{
@@ -253,4 +250,32 @@ func TestPlan_NeverElectsVetoedTorrents(t *testing.T) {
 	require.Len(t, plan.Items, 2)
 	require.Equal(t, triagearr.Hash("ok"), plan.Items[0].TorrentHash)
 	require.Equal(t, triagearr.Hash("zero"), plan.Items[1].TorrentHash)
+}
+
+// An *arr without act: true refuses the deletion, so its torrents must leave
+// their place in the plan to ones that can really go.
+func TestPlan_SkipsTorrentsOfNonActableArrs(t *testing.T) {
+	src := &fakeSrc{
+		disk: &triagearr.DiskUsage{TotalBytes: 100, FreePercent: 0},
+		scores: []store.ScoreRow{
+			{Hash: "movie", Score: 90}, {Hash: "both", Score: 80}, {Hash: "show", Score: 70}, {Hash: "bare", Score: 60},
+		},
+		torrents: []store.TorrentBasic{
+			{Hash: "movie", SavePath: "/data", Size: 50}, {Hash: "both", SavePath: "/data", Size: 50},
+			{Hash: "show", SavePath: "/data", Size: 50}, {Hash: "bare", SavePath: "/data", Size: 50},
+		},
+		arrImports: map[triagearr.Hash][]triagearr.ArrType{
+			"movie": {triagearr.ArrTypeRadarr},
+			"both":  {triagearr.ArrTypeSonarr, triagearr.ArrTypeRadarr},
+			"show":  {triagearr.ArrTypeSonarr},
+		},
+	}
+	d := decider.New(src)
+	d.Actable = func(k triagearr.ArrType) bool { return k == triagearr.ArrTypeSonarr }
+	plan, err := d.Plan(context.Background(), decider.Volume{Path: "/data", TargetFreePercent: 90})
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 2)
+	require.Equal(t, triagearr.Hash("show"), plan.Items[0].TorrentHash)
+	require.Equal(t, triagearr.Hash("bare"), plan.Items[1].TorrentHash)
+	require.Equal(t, 2, plan.FilteredNotActable)
 }

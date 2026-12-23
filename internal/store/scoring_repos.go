@@ -10,7 +10,7 @@ import (
 	"github.com/Triagearr/Triagearr/internal/triagearr"
 )
 
-// ScoringTorrent is the per-torrent state the M3 scorer consumes. It bundles
+// ScoringTorrent is the per-torrent state the scorer consumes. It bundles
 // the columns the scorer cares about (private regime, age/HnR anchors, tags
 // for exclusions) into one struct so the scorer does not run separate queries
 // per field.
@@ -556,7 +556,7 @@ func (s *Store) GetScore(ctx context.Context, hash triagearr.Hash) (ScoreRow, er
 // ListScoresOpts tunes ListScores.
 type ListScoresOpts struct {
 	// IncludeExcluded leaves rows flagged excluded=1 in the result. The
-	// default (false) is what M4's Decider wants: only eligible candidates.
+	// default (false) is what the Decider wants: only eligible candidates.
 	IncludeExcluded bool
 	// WithFactors joins score_factors to populate FactorsJSON. The Decider
 	// ranks by score alone, so it leaves this false to avoid reading the
@@ -599,23 +599,26 @@ func (s *Store) ListScores(ctx context.Context, opts ListScoresOpts) ([]ScoreRow
 	return rows, nil
 }
 
-// HashesWithArrImports returns the set of download_id hashes with at least one
-// imported file the *arr still holds, the same join as LinksByHash: an import
-// whose file was upgraded or removed no longer accounts for a hardlink. Used by the Decider to distinguish qbit-only
-// torrents (no *arr hardlink partner) from arr-managed ones when applying
-// the nlink cross-seed pre-filter.
-func (s *Store) HashesWithArrImports(ctx context.Context) (map[triagearr.Hash]struct{}, error) {
-	var hashes []string
-	if err := s.reader.SelectContext(ctx, &hashes,
-		`SELECT DISTINCT LOWER(ai.download_id)
+// ArrTypesByHash maps each download_id hash to the *arr kinds still holding a
+// file imported from it, the same join as LinksByHash: an import whose file was
+// upgraded or removed no longer accounts for a hardlink. A hash absent from the
+// map has no *arr hardlink partner.
+func (s *Store) ArrTypesByHash(ctx context.Context) (map[triagearr.Hash][]triagearr.ArrType, error) {
+	var rows []struct {
+		Hash    string `db:"hash"`
+		ArrType string `db:"arr_type"`
+	}
+	if err := s.reader.SelectContext(ctx, &rows,
+		`SELECT DISTINCT LOWER(ai.download_id) AS hash, ai.arr_type
 		 FROM arr_imports ai
 		 JOIN media_files mf ON mf.arr_type = ai.arr_type AND mf.file_id = ai.file_id`,
 	); err != nil {
 		return nil, fmt.Errorf("listing arr_imports hashes: %w", err)
 	}
-	out := make(map[triagearr.Hash]struct{}, len(hashes))
-	for _, h := range hashes {
-		out[triagearr.Hash(h)] = struct{}{}
+	out := make(map[triagearr.Hash][]triagearr.ArrType, len(rows))
+	for _, r := range rows {
+		h := triagearr.Hash(r.Hash)
+		out[h] = append(out[h], triagearr.ArrType(r.ArrType))
 	}
 	return out, nil
 }

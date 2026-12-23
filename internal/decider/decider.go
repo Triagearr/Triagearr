@@ -1,12 +1,13 @@
-// Package decider turns the M3 scorer's verdicts into an ordered run plan:
-// the set of torrents to delete to bring a volume back above its
-// target_free_percent. M4 only emits dry-run plans; M5's Actor consumes
-// the same shape and executes deletions.
+// Package decider turns the scorer's verdicts into an ordered run plan: the
+// set of torrents to delete to bring a volume back above its
+// target_free_percent. A dry-run stops there; a live run hands the plan to the
+// Actor.
 package decider
 
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,12 +33,11 @@ type Source interface {
 	// Decider drops candidates whose max(nlink) > 2 because their on-disk
 	// inode is referenced by an additional non-arr peer (cross-seed), so
 	// deleting the torrent frees zero bytes. Hashes absent from the result
-	// are conservatively kept eligible — the Actor's T3.5 still re-checks
-	// atomically at action time.
+	// are conservatively kept eligible — the Actor re-checks at action time.
 	MaxNlinkByHashes(ctx context.Context, hashes []triagearr.Hash) (map[triagearr.Hash]int64, error)
-	// HashesWithArrImports returns the set of hashes that have at least one
-	// imported file still held by an *arr. Drives the qbit-only nlink ceiling (Finding 6).
-	HashesWithArrImports(ctx context.Context) (map[triagearr.Hash]struct{}, error)
+	// ArrTypesByHash returns, per hash, the *arr kinds that still hold a file
+	// imported from it.
+	ArrTypesByHash(ctx context.Context) (map[triagearr.Hash][]triagearr.ArrType, error)
 }
 
 // MaxAllowedNlink is the per-file hardlink-count ceiling enforced at election
@@ -63,15 +63,22 @@ type RunPlan struct {
 	// (max(nlink) > MaxAllowedNlink). Surfaced for logging and the dashboard
 	// so the user can see why the plan is shorter than the score list suggests.
 	FilteredCrossSeed int
+	// FilteredNotActable counts candidates left out because an *arr holding
+	// their files may not delete (see Decider.Actable).
+	FilteredNotActable int
 }
 
-// Decider produces RunPlans. Safe for concurrent use once Measure is set.
+// Decider produces RunPlans. Safe for concurrent use once its fields are set.
 type Decider struct {
 	src Source
 	// Measure reads the volume's free space at planning time. The stored sample
 	// can predate deletions another run just made, and planning against it frees
 	// the same gap twice. Nil falls back to the latest stored sample.
 	Measure func(ctx context.Context) (triagearr.DiskUsage, error)
+	// Actable reports whether an *arr kind may delete. The Actor refuses the
+	// others, so electing their torrents would spend the budget on deletions that
+	// never happen and leave the disk full. Nil accepts every kind.
+	Actable func(kind triagearr.ArrType) bool
 }
 
 // New returns a Decider backed by src.
@@ -164,7 +171,7 @@ func (d *Decider) Plan(ctx context.Context, v Volume) (RunPlan, error) {
 	if err != nil {
 		return RunPlan{}, fmt.Errorf("decider: max nlink: %w", err)
 	}
-	arrLinked, err := d.src.HashesWithArrImports(ctx)
+	arrLinked, err := d.src.ArrTypesByHash(ctx)
 	if err != nil {
 		return RunPlan{}, fmt.Errorf("decider: arr imports set: %w", err)
 	}
@@ -185,12 +192,15 @@ func (d *Decider) Plan(ctx context.Context, v Volume) (RunPlan, error) {
 		if sp != volumePath && !strings.HasPrefix(sp, prefix) {
 			continue
 		}
-		// For qbit-only torrents (no arr_imports) a successful fanoutArr is a
-		// no-op, so nlink will still be 2 after *arr deletes and T3.5 will veto
-		// the qBit delete. Apply a stricter ceiling of 1 for these candidates.
-		_, hasArrLink := arrLinked[triagearr.Hash(sc.Hash)]
+		// Without an *arr import, no *arr delete will drop the second link: the
+		// Actor would find it still there and skip the torrent.
+		kinds := arrLinked[triagearr.Hash(sc.Hash)]
+		if d.Actable != nil && slices.ContainsFunc(kinds, func(k triagearr.ArrType) bool { return !d.Actable(k) }) {
+			plan.FilteredNotActable++
+			continue
+		}
 		ceiling := MaxAllowedNlink
-		if !hasArrLink {
+		if len(kinds) == 0 {
 			ceiling = 1
 		}
 		if n, ok := maxNlink[triagearr.Hash(sc.Hash)]; ok && n > int64(ceiling) {

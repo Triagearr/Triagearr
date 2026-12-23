@@ -65,6 +65,15 @@ func buildDecider(cfg *config.Config, s *store.Store) *decider.Decider {
 	} else {
 		d.Measure = func(context.Context) (triagearr.DiskUsage, error) { return pollers.Statfs(cfg.Volume.Path) }
 	}
+	// Dry-run plans ignore act: they show what an *arr would lose before it is
+	// allowed to delete.
+	if cfg.Mode == config.ModeLive {
+		actable := map[triagearr.ArrType]bool{}
+		cfg.Arrs.EachPtr(func(kind string, inst *config.ArrInstanceConfig) {
+			actable[triagearr.ArrType(kind)] = inst.Enabled && inst.Act
+		})
+		d.Actable = func(kind triagearr.ArrType) bool { return actable[kind] }
+	}
 	return d
 }
 
