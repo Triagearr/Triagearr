@@ -177,9 +177,6 @@ func TestPlan_FiltersCrossSeed(t *testing.T) {
 	require.Equal(t, triagearr.Hash("c"), plan.Items[1].TorrentHash)
 }
 
-// keep time import used in build matrix where stdlib gets flagged unused.
-var _ = time.Now
-
 func TestPlan_SkipsGhostsAndUnfinishedDownloads(t *testing.T) {
 	now := time.Now()
 	src := &fakeSrc{
@@ -197,4 +194,25 @@ func TestPlan_SkipsGhostsAndUnfinishedDownloads(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, plan.Items, 1)
 	require.Equal(t, triagearr.Hash("ok"), plan.Items[0].TorrentHash)
+}
+
+// Running out of candidates must not reach the vetoed ones: a torrent inside its
+// hit-and-run window, or one the swarm still depends on, scores below zero.
+func TestPlan_NeverElectsVetoedTorrents(t *testing.T) {
+	src := &fakeSrc{
+		disk: &triagearr.DiskUsage{TotalBytes: 1000, FreePercent: 0},
+		scores: []store.ScoreRow{
+			{Hash: "ok", Score: 12}, {Hash: "zero", Score: 0}, {Hash: "rare", Score: -940}, {Hash: "hnr", Score: -9990},
+		},
+		torrents: []store.TorrentBasic{
+			{Hash: "ok", SavePath: "/data", Size: 1}, {Hash: "zero", SavePath: "/data", Size: 1},
+			{Hash: "rare", SavePath: "/data", Size: 1}, {Hash: "hnr", SavePath: "/data", Size: 1},
+		},
+	}
+	plan, err := decider.New(src).Plan(context.Background(), decider.Volume{Path: "/data", TargetFreePercent: 50})
+	require.NoError(t, err)
+	require.Equal(t, triagearr.StopNoMoreCandidates, plan.StopReason)
+	require.Len(t, plan.Items, 2)
+	require.Equal(t, triagearr.Hash("ok"), plan.Items[0].TorrentHash)
+	require.Equal(t, triagearr.Hash("zero"), plan.Items[1].TorrentHash)
 }

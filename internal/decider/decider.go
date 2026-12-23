@@ -152,6 +152,11 @@ func (d *Decider) Plan(ctx context.Context, v Volume) (RunPlan, error) {
 	plan := RunPlan{Volume: v, FreePctAtFire: snap.FreePercent}
 	var rank int
 	for _, sc := range scores {
+		// A negative score means a veto fired (HnR window, rare content): never
+		// elected, however full the disk is.
+		if sc.Score < 0 {
+			continue
+		}
 		t, ok := byHash[sc.Hash]
 		if !ok {
 			continue
