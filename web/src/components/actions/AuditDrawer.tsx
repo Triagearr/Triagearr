@@ -43,7 +43,7 @@ export function AuditDrawer({ id, onClose }: { id: number | undefined; onClose: 
                       {action.torrent_name}
                     </div>
                   )}
-                  <div style={{ marginTop: 4, fontFamily: "'Geist Mono',ui-monospace,monospace", fontSize: 10.5, color: "var(--fg-3)", wordBreak: "break-all" }}>
+                  <div style={{ marginTop: 4, fontFamily: "var(--mono)", fontSize: 10.5, color: "var(--fg-3)", wordBreak: "break-all" }}>
                     {action.torrent_hash}
                   </div>
                 </div>

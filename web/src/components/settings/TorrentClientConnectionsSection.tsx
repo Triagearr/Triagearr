@@ -36,15 +36,11 @@ import { m } from "@/paraglide/messages";
 type KindMeta = {
   value: string;
   label: string;
-  stub: boolean;
   urlPlaceholder: string;
 };
 
 const KINDS: KindMeta[] = [
-  { value: "qbittorrent",  label: "qBittorrent",  stub: false, urlPlaceholder: "http://qbittorrent:8080" },
-  { value: "transmission", label: "Transmission", stub: true,  urlPlaceholder: "http://transmission:9091" },
-  { value: "deluge",       label: "Deluge",       stub: true,  urlPlaceholder: "http://deluge:8112" },
-  { value: "rtorrent",     label: "rTorrent",     stub: true,  urlPlaceholder: "http://rtorrent:5000" },
+  { value: "qbittorrent",  label: "qBittorrent", urlPlaceholder: "http://qbittorrent:8080" },
 ];
 
 // ── Tile ───────────────────────────────────────────────────────────────────────
@@ -82,7 +78,6 @@ function KindTile({
   return (
     <ConnectionKindTile
       label={meta.label}
-      stub={meta.stub}
       connected={!!connection}
       status={VISUAL[status]}
       statusText={STATUS_TEXT[status]()}
@@ -91,7 +86,7 @@ function KindTile({
         { label: m.settings_chip_enabled(),      on: connection.enabled },
         { label: m.settings_chip_delete_files(), on: connection.delete_with_files, danger: true },
       ] : undefined}
-      renderLogo={(size) => <TorrentClientLogo kind={meta.value} size={size} greyscale={meta.stub} />}
+      renderLogo={(size) => <TorrentClientLogo kind={meta.value} size={size} />}
       onClick={onClick}
     />
   );
@@ -221,7 +216,7 @@ function ConnectionDrawer({
         </div>
       }
     >
-      <div className="space-y-5" key={open ? "open" : "closed"} onFocus={undefined}>
+      <div className="space-y-5">
         {!isDraft && clientView && (
           <ReachabilityBanner healthy={clientView.healthy} lastError={clientView.last_error} />
         )}

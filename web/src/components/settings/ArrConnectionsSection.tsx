@@ -36,45 +36,33 @@ import {
 type KindMeta = {
   value: string;
   label: string;
-  logo: string;
-  stub: boolean;
   urlPlaceholder: string;
 };
 
 const KINDS: KindMeta[] = [
-  { value: "sonarr",      label: "Sonarr",      logo: "/logos/sonarr.svg",   stub: false, urlPlaceholder: "http://sonarr:8989" },
-  { value: "radarr",      label: "Radarr",      logo: "/logos/radarr.svg",   stub: false, urlPlaceholder: "http://radarr:7878" },
-  { value: "lidarr",      label: "Lidarr",      logo: "/logos/lidarr.svg",   stub: true,  urlPlaceholder: "http://lidarr:8686" },
-  { value: "whisparr_v2", label: "Whisparr v2", logo: "/logos/whisparr.svg", stub: false, urlPlaceholder: "http://whisparr:6969" },
-  { value: "whisparr_v3", label: "Whisparr v3", logo: "/logos/whisparr.svg", stub: false, urlPlaceholder: "http://whisparr:6969" },
+  { value: "sonarr",      label: "Sonarr", urlPlaceholder: "http://sonarr:8989" },
+  { value: "radarr",      label: "Radarr", urlPlaceholder: "http://radarr:7878" },
+  { value: "whisparr_v2", label: "Whisparr v2", urlPlaceholder: "http://whisparr:6969" },
+  { value: "whisparr_v3", label: "Whisparr v3", urlPlaceholder: "http://whisparr:6969" },
 ];
 
 // ── Kind tile ──────────────────────────────────────────────────────────────────
 
-type TileStatus = "unconfigured" | "disabled" | "unhealthy" | "healthy";
-
 function tileStatus(
   connection: ArrConnectionT | undefined,
   arrView: ArrViewT | undefined,
-): TileStatus {
+): VisualTileStatus {
   if (!connection) return "unconfigured";
   if (!connection.enabled) return "disabled";
   if (arrView?.healthy) return "healthy";
   return "unhealthy";
 }
 
-const STATUS_TEXT: Record<TileStatus, () => string> = {
+const STATUS_TEXT: Record<VisualTileStatus, () => string> = {
   unconfigured: m.common_not_configured,
   disabled:     m.common_disabled,
   unhealthy:    m.settings_status_unreachable,
   healthy:      m.settings_status_connected,
-};
-
-const VISUAL: Record<TileStatus, VisualTileStatus> = {
-  unconfigured: "unconfigured",
-  disabled:     "disabled",
-  unhealthy:    "unhealthy",
-  healthy:      "healthy",
 };
 
 function KindTile({
@@ -92,19 +80,17 @@ function KindTile({
   return (
     <ConnectionKindTile
       label={meta.label}
-      stub={meta.stub}
       connected={!!connection}
-      status={VISUAL[status]}
+      status={status}
       statusText={STATUS_TEXT[status]()}
       url={connection?.public_url || connection?.url}
       chips={connection ? [
         { label: m.settings_chip_enabled(), on: connection.enabled },
         { label: m.settings_chip_poll(),    on: connection.poll },
-        { label: m.settings_chip_act(),     on: connection.act, danger: true, liveTag: true },
+        { label: m.settings_chip_act(),     on: connection.act, danger: true },
       ] : undefined}
       lastError={arrView?.last_error}
-      footNote={status === "disabled" ? m.common_disabled() : undefined}
-      renderLogo={(size) => <SharedArrLogo kind={meta.value} size={size} greyscale={meta.stub} />}
+      renderLogo={(size) => <SharedArrLogo kind={meta.value} size={size} />}
       onClick={onClick}
     />
   );
@@ -224,7 +210,7 @@ function ConnectionDrawer({
         </div>
       }
     >
-      <div className="space-y-5" key={open ? "open" : "closed"} onFocus={undefined}>
+      <div className="space-y-5">
         {!isDraft && arrView && (
           <ReachabilityBanner healthy={arrView.healthy} lastError={arrView.last_error} />
         )}
@@ -258,7 +244,7 @@ function ConnectionDrawer({
             </div>
           </FieldRow>
           {form.act && (
-            <p className="text-xs text-destructive/90 sm:pl-[9rem]">
+            <p className="text-xs text-destructive/90 sm:pl-[9.75rem]">
               {m.settings_arr_act_warning()}
             </p>
           )}

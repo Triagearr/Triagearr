@@ -1,5 +1,7 @@
 import { useCallback, useId, useMemo } from "react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { fmtRatio } from "@/lib/format";
+import { getLocale } from "@/paraglide/runtime";
 import { m } from "@/paraglide/messages";
 
 type Point = { ts: string; value: number };
@@ -13,13 +15,13 @@ const TOOLTIP_CONTENT_STYLE = {
 
 const Y_DOMAIN = ["auto", "auto"] as const;
 
-const labelFormatter = (label: unknown) => new Date(label as string).toLocaleString();
+const labelFormatter = (label: unknown) => new Date(label as string).toLocaleString(getLocale());
 
 export function Sparkline({ data, color = "var(--primary)", yUnit = "" }: { data: Point[]; color?: string; yUnit?: string }) {
   // Multiple Sparklines on one page collide on a hard-coded gradient id.
   const gradientId = `sparkFill-${useId()}`;
   const valueFormatter = useCallback(
-    (v: unknown) => [`${Number(v).toFixed(2)}${yUnit}`, ""] as [string, string],
+    (v: unknown) => [`${fmtRatio(Number(v))}${yUnit}`, ""] as [string, string],
     [yUnit],
   );
   const gradientStops = useMemo(

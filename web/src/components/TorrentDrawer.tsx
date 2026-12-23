@@ -3,8 +3,9 @@ import { lazy, memo, Suspense, useMemo } from "react";
 import { useSetTorrentCandidateBoost, useSetTorrentProtected, useSnapshots, useTorrent } from "@/api/hooks";
 import { ArrLogo } from "@/components/ArrLogo";
 import { ScoreBreakdown } from "@/components/ScoreBreakdown";
-import { scoreTier } from "@/components/ScoreCell";
-import { humanBytes, relativeTime } from "@/lib/format";
+import { scoreTier, TIER_COLOR } from "@/components/ScoreCell";
+import { fmtRatio, fmtScore, humanBytes, relativeTime } from "@/lib/format";
+import { kindLabel } from "@/lib/kinds";
 import { useDialog } from "@/lib/useDialog";
 import { m } from "@/paraglide/messages";
 
@@ -46,10 +47,11 @@ type ArrLinkProps = {
   arrType: string;
   arrUrl: string;
   titleSlug: string;
+  path: string;
   size: number;
 };
 
-const ArrLink = memo(function ArrLink({ arrType, arrUrl, titleSlug, size }: ArrLinkProps) {
+const ArrLink = memo(function ArrLink({ arrType, arrUrl, titleSlug, path, size }: ArrLinkProps) {
   const href = arrDeepLink(arrType, arrUrl, titleSlug);
   return (
     <a
@@ -68,10 +70,10 @@ const ArrLink = memo(function ArrLink({ arrType, arrUrl, titleSlug, size }: ArrL
       }}
     >
       <ArrLogo kind={arrType} size={16} />
-      <span style={{ fontSize: 12, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
-        {arrType}
+      <span title={path} style={{ fontSize: 12, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {path.split("/").pop() || kindLabel(arrType)}
       </span>
-      <span style={{ fontFamily: "'Geist Mono',ui-monospace,monospace", fontSize: 11, color: "var(--fg-3)" }}>
+      <span style={{ flexShrink: 0, fontFamily: "var(--mono)", fontSize: 11, color: "var(--fg-3)" }}>
         {humanBytes(size)}
       </span>
       {href && <ArrowUpRight size={11} style={{ color: "var(--fg-3)", flexShrink: 0 }} />}
@@ -95,7 +97,6 @@ export function TorrentDrawer({ hash, onClose }: Props) {
 
   const t = torrent.data;
   const score = t?.score?.score;
-  const tier = scoreTier(score);
 
   const ref = useDialog<HTMLElement>(open, onClose);
 
@@ -146,15 +147,15 @@ export function TorrentDrawer({ hash, onClose }: Props) {
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 1, background: "var(--border)", border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden" }}>
                 {[
                   ["Size",    m.comp_drawer_stat_size(),    humanBytes(t.size)],
-                  ["Ratio",   m.comp_drawer_stat_ratio(),   t.latest?.ratio != null ? t.latest.ratio.toFixed(3) : "—"],
+                  ["Ratio",   m.comp_drawer_stat_ratio(),   fmtRatio(t.latest?.ratio)],
                   ["Seeders", m.comp_drawer_stat_seeders(), t.latest?.seeders != null ? String(t.latest.seeders) : "—"],
-                  ["Reap",    m.comp_drawer_stat_reap(),    score != null ? score.toFixed(2) : "—"],
+                  ["Reap",    m.comp_drawer_stat_reap(),    fmtScore(score)],
                 ].map(([k, label, v]) => (
                   <div key={k} style={{ background: "var(--card)", padding: "8px 10px" }}>
                     <div style={{ fontSize: 10, color: "var(--fg-3)", textTransform: "uppercase", letterSpacing: ".05em" }}>{label}</div>
                     <div style={{
-                      fontFamily: "'Geist Mono',ui-monospace,monospace", fontSize: 14, marginTop: 2,
-                      color: k === "Reap" ? (tier === "high" ? "var(--red-2)" : tier === "med" ? "var(--amber-2)" : "var(--green-2)") : "inherit",
+                      fontFamily: "var(--mono)", fontSize: 14, marginTop: 2,
+                      color: k === "Reap" && score != null ? TIER_COLOR[scoreTier(score)] : "inherit",
                     }}>{v}</div>
                   </div>
                 ))}
@@ -176,28 +177,21 @@ export function TorrentDrawer({ hash, onClose }: Props) {
               {t.trackers.length === 0 ? (
                 <div style={{ color: "var(--fg-3)", fontSize: 12 }}>{m.comp_drawer_no_trackers()}</div>
               ) : (
-                <table className="tbl" style={{ background: "var(--card-2)", border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden" }}>
-                  <tbody>
-                    {t.trackers.map((tr) => (
-                      <tr key={`${tr.host}-${tr.url}`}>
-                        <td className="mono" style={{ fontSize: 11.5 }}>{tr.host || "—"}</td>
-                        <td>
-                          <span className={`badge ${tr.status === "working" ? "badge-success" : "badge-danger"}`}>
-                            {trackerStatusLabel(tr.status)}
-                          </span>
-                          {tr.first_seen_dead && (
-                            <div style={{ color: "var(--fg-3)", fontSize: 10, marginTop: 2 }}>
-                              {m.comp_drawer_tracker_dead_since({ when: relativeTime(tr.first_seen_dead) })}
-                            </div>
-                          )}
-                        </td>
-                        <td style={{ color: "var(--fg-3)", fontSize: 11, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                          {relativeTime(tr.last_checked)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <ul className="tracker-list">
+                  {t.trackers.map((tr) => (
+                    <li key={`${tr.host}-${tr.url}`}>
+                      <span className="tracker-host">{tr.host || "—"}</span>
+                      <span className={`badge ${tr.status === "working" ? "badge-success" : "badge-danger"}`}>
+                        {trackerStatusLabel(tr.status)}
+                      </span>
+                      <span className="tracker-when">
+                        {tr.first_seen_dead
+                          ? m.comp_drawer_tracker_dead_since({ when: relativeTime(tr.first_seen_dead) })
+                          : relativeTime(tr.last_checked)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
 
@@ -216,6 +210,7 @@ export function TorrentDrawer({ hash, onClose }: Props) {
                       arrType={l.arr_type}
                       arrUrl={l.arr_url}
                       titleSlug={l.title_slug}
+                      path={l.live_path}
                       size={l.size}
                     />
                   ))}
@@ -228,14 +223,14 @@ export function TorrentDrawer({ hash, onClose }: Props) {
               <div className="drawer-section">
                 <div className="drawer-section-title">{m.comp_drawer_ratio_30d()}</div>
                 <div style={{ background: "var(--card-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "10px 12px" }}>
-                  <div style={{ color: tier === "high" ? "var(--red-2)" : "var(--primary)" }}>
+                  <div>
                     <Suspense fallback={<div className="h-32" />}>
                       <Sparkline data={ratioSeries} />
                     </Suspense>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginTop: 4, fontSize: 11, color: "var(--fg-3)", fontFamily: "'Geist Mono',ui-monospace,monospace" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginTop: 4, fontSize: 11, color: "var(--fg-3)", fontFamily: "var(--mono)" }}>
                     <span>{m.comp_drawer_30d_ago()}</span>
-                    <span>{m.comp_drawer_today({ ratio: t.latest?.ratio?.toFixed(3) ?? "—" })}</span>
+                    <span>{m.comp_drawer_today({ ratio: fmtRatio(t.latest?.ratio) })}</span>
                   </div>
                 </div>
               </div>
@@ -244,7 +239,7 @@ export function TorrentDrawer({ hash, onClose }: Props) {
             {/* Full hash */}
             <div className="drawer-section">
               <div className="drawer-section-title">{m.comp_drawer_hash()}</div>
-              <div style={{ fontFamily: "'Geist Mono',ui-monospace,monospace", fontSize: 11, color: "var(--fg-3)", wordBreak: "break-all" }}>
+              <div style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--fg-3)", wordBreak: "break-all" }}>
                 {t.hash}
               </div>
             </div>

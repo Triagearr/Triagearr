@@ -99,7 +99,6 @@ export type ChipDef = {
   label: string;
   on: boolean;
   danger?: boolean;
-  liveTag?: boolean;
 };
 
 export type VisualTileStatus = "unconfigured" | "disabled" | "healthy" | "unhealthy";
@@ -121,27 +120,23 @@ const STATUS_COLOR: Record<VisualTileStatus, string> = {
 export function ConnectionKindTile({
   label,
   subtitle,
-  stub,
   connected,
   status,
   statusText,
   url,
   chips,
   lastError,
-  footNote,
   renderLogo,
   onClick,
 }: {
   label: string;
   subtitle?: string;
-  stub?: boolean;
   connected: boolean;
   status: VisualTileStatus;
   statusText: string;
   url?: string;
   chips?: ChipDef[];
   lastError?: string;
-  footNote?: string;
   renderLogo: (size: number) => ReactNode;
   onClick: () => void;
 }) {
@@ -150,19 +145,13 @@ export function ConnectionKindTile({
     <button
       type="button"
       onClick={onClick}
-      disabled={stub}
-      className={cn("arr-tile", TILE_STATE_CLASS[status], stub && "opacity-50 cursor-not-allowed")}
+      className={cn("arr-tile", TILE_STATE_CLASS[status])}
     >
       <div className="arr-tile-head">
         {renderLogo(36)}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="arr-tile-name">{label}</div>
-          {stub
-            ? <div className="arr-tile-tag" style={{ color: "var(--fg-4)", fontSize: 10 }}>{m.settings_coming_soon()}</div>
-            : subtitle
-              ? <div className="arr-tile-tag">{subtitle}</div>
-              : null
-          }
+          {subtitle && <div className="arr-tile-tag">{subtitle}</div>}
         </div>
         <div className="arr-tile-state" title={statusText}>
           {status === "unconfigured" ? (
@@ -184,9 +173,6 @@ export function ConnectionKindTile({
           {chips.map((chip) => (
             <span key={chip.label} className={cn("arr-chip", chip.on && "on", chip.on && chip.danger && "danger")}>
               <span className="arr-chip-dot" /> {chip.label}
-              {chip.on && chip.liveTag && (
-                <span style={{ marginLeft: 3, fontSize: 9.5, fontFamily: "'Geist Mono',ui-monospace,monospace", color: "var(--red-2)" }}>LIVE</span>
-              )}
             </span>
           ))}
         </div>
@@ -194,15 +180,10 @@ export function ConnectionKindTile({
 
       {lastError && <div className="arr-tile-error">{lastError}</div>}
 
-      {!connected && !stub && (
+      {!connected && (
         <div className="arr-tile-empty"><span>{m.settings_click_to_configure()}</span></div>
       )}
 
-      {footNote && (
-        <div className="arr-tile-foot" style={{ color: "var(--fg-4)", fontSize: 11 }}>
-          {footNote}
-        </div>
-      )}
     </button>
   );
 }

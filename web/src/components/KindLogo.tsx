@@ -7,7 +7,6 @@ type Fallback = { bg: string; letter: string };
 type Props = {
   kind: string;
   size?: number;
-  greyscale?: boolean;
   /** Names that should resolve to /logos/<resolved>.svg. */
   knownKinds: readonly string[];
   fallback: Record<string, Fallback>;
@@ -18,7 +17,6 @@ type Props = {
 export function KindLogo({
   kind,
   size = 36,
-  greyscale = false,
   knownKinds,
   fallback,
   logoBasename,
@@ -39,7 +37,6 @@ export function KindLogo({
           height: size,
           objectFit: "contain",
           flex: "none",
-          filter: greyscale ? "grayscale(1) opacity(0.5)" : undefined,
         }}
       />
     );
@@ -65,8 +62,6 @@ export function KindLogo({
         letterSpacing: "-0.04em",
         boxShadow: `inset 0 1px 0 rgba(255,255,255,.22), 0 1px 2px rgba(0,0,0,.18)`,
         flex: "none",
-        opacity: greyscale ? 0.4 : 1,
-        filter: greyscale ? "grayscale(1)" : undefined,
       }}
     >
       {letter}

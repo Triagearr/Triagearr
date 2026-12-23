@@ -16,7 +16,7 @@ const FALLBACK = {
 // whisparr_v2/_v3 → whisparr for the logo file
 const arrBasename = (kind: string) => kind.replace(/_v[23]$/, "");
 
-export function ArrLogo(props: { kind: string; size?: number; greyscale?: boolean }) {
+export function ArrLogo(props: { kind: string; size?: number }) {
   return (
     <KindLogo
       {...props}

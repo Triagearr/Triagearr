@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useRunActions, useStopRun } from "@/api/hooks";
 import type { RunResponseT } from "@/api/schemas";
-import { humanBytes, relativeTime } from "@/lib/format";
+import { fmtScore, humanBytes, relativeTime } from "@/lib/format";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { m } from "@/paraglide/messages";
 import {
@@ -27,7 +27,7 @@ export function RunDetail({ run, onAudit }: { run: RunResponseT; onAudit: (id: n
       {/* Run header */}
       <div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-          <span style={{ fontFamily: "'Geist Mono',ui-monospace,monospace", fontWeight: 600, fontSize: 15 }}>
+          <span style={{ fontFamily: "var(--mono)", fontWeight: 600, fontSize: 15 }}>
             #{run.run_id}
           </span>
           <ModeBadge mode={run.mode} />
@@ -74,7 +74,7 @@ export function RunDetail({ run, onAudit }: { run: RunResponseT; onAudit: (id: n
                     <span className="action-card-name">{torrentLabel(c.torrent_name, c.torrent_hash)}</span>
                   </div>
                   <div className="action-card-meta">
-                    <span>{m.actions_th_score()} <span className="mono">{c.score.toFixed(1)}</span></span>
+                    <span>{m.actions_th_score()} <span className="mono">{fmtScore(c.score)}</span></span>
                     <span>·</span>
                     <span>{m.actions_th_would_free()} <span className="mono">{humanBytes(c.would_free_bytes)}</span></span>
                   </div>
@@ -100,7 +100,7 @@ export function RunDetail({ run, onAudit }: { run: RunResponseT; onAudit: (id: n
                       {torrentLabel(c.torrent_name, c.torrent_hash)}
                     </span>
                   </td>
-                  <td className="num">{c.score.toFixed(1)}</td>
+                  <td className="num">{fmtScore(c.score)}</td>
                   <td className="num">{humanBytes(c.would_free_bytes)}</td>
                 </tr>
               ))}

@@ -8,7 +8,7 @@ import { useIsPhone } from "@/lib/useMediaQuery";
 import { AllDeletionsTable } from "@/components/actions/AllDeletionsTable";
 import { AuditDrawer } from "@/components/actions/AuditDrawer";
 import { ConfirmLiveModal } from "@/components/actions/ConfirmLiveModal";
-import { ModeBadge } from "@/components/actions/labels";
+import { ModeBadge, labelOf, runTriggerLabel } from "@/components/actions/labels";
 import { RunDetail } from "@/components/actions/RunDetail";
 import { isInFlight } from "@/components/actions/shared";
 import { m } from "@/paraglide/messages";
@@ -94,7 +94,7 @@ function ActionsPage() {
         <div className="split-list">
           <div style={{ padding: "8px 14px", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ fontSize: 10.5, color: "var(--fg-3)", textTransform: "uppercase", letterSpacing: ".06em" }}>{m.actions_runs()}</span>
-            <span style={{ marginLeft: "auto", fontFamily: "'Geist Mono',ui-monospace,monospace", fontSize: 11, color: "var(--fg-3)" }}>
+            <span style={{ marginLeft: "auto", fontFamily: "var(--mono)", fontSize: 11, color: "var(--fg-3)" }}>
               {runList.length}
             </span>
           </div>
@@ -122,13 +122,13 @@ function ActionsPage() {
                   {r.status === "stopped"   && <span className="dot amber" />}
                   {r.status === "aborted"   && <span className="dot red" />}
                   {r.status === "completed" && <span className="dot green" />}
-                  <span style={{ fontFamily: "'Geist Mono',ui-monospace,monospace" }}>#{r.run_id}</span>
+                  <span style={{ fontFamily: "var(--mono)" }}>#{r.run_id}</span>
                   <ModeBadge mode={r.mode} />
                 </div>
                 <div className="runrow-bot">
-                  <span>{r.triggered_by}</span>
+                  <span>{labelOf(runTriggerLabel, r.triggered_by)}</span>
                   <span>·</span>
-                  <span style={{ fontFamily: "'Geist Mono',ui-monospace,monospace" }}>{humanBytes(r.estimated_freed_bytes)}</span>
+                  <span style={{ fontFamily: "var(--mono)" }}>{humanBytes(r.estimated_freed_bytes)}</span>
                   <span>·</span>
                   <span>{relativeTime(r.triggered_at)}</span>
                 </div>
@@ -150,7 +150,7 @@ function ActionsPage() {
             <RunDetail run={selectedRun} onAudit={setAuditId} />
           ) : (
             <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-              <div className="live-strip-head" style={{ display: "flex", alignItems: "center" }}>
+              <div className="section-strip" style={{ display: "flex", alignItems: "center" }}>
                 {m.actions_live_deletions_all_runs()}
                 {allActions.data && (
                   <span style={{ marginLeft: 8, color: "var(--fg-3)" }}>

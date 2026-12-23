@@ -113,6 +113,7 @@ function EnablePanel({ onGenerated }: { onGenerated: (pw: string) => void }) {
       >
         <Input
           autoComplete="username"
+          aria-label={m.comp_username()}
           placeholder={m.comp_username()}
           value={username}
           onChange={(e) => setUsername(e.target.value)}
@@ -120,6 +121,7 @@ function EnablePanel({ onGenerated }: { onGenerated: (pw: string) => void }) {
         <Input
           type="password"
           autoComplete="new-password"
+          aria-label={m.comp_security_blank_autogenerate()}
           placeholder={m.comp_security_blank_autogenerate()}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -196,6 +198,7 @@ function ChangePasswordForm({ onGenerated }: { onGenerated: (pw: string) => void
         <Input
           type="password"
           autoComplete="current-password"
+          aria-label={m.comp_security_current_password()}
           placeholder={m.comp_security_current_password()}
           value={current}
           onChange={(e) => setCurrent(e.target.value)}
@@ -204,6 +207,7 @@ function ChangePasswordForm({ onGenerated }: { onGenerated: (pw: string) => void
         <Input
           type="password"
           autoComplete="new-password"
+          aria-label={m.comp_security_new_blank_autogenerate()}
           placeholder={m.comp_security_new_blank_autogenerate()}
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
@@ -236,6 +240,7 @@ function DisableAuthForm() {
         <Input
           type="password"
           autoComplete="current-password"
+          aria-label={m.comp_security_current_password()}
           placeholder={m.comp_security_current_password()}
           value={password}
           onChange={(e) => setPassword(e.target.value)}

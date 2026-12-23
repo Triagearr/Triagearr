@@ -1,7 +1,7 @@
 import { AlertTriangle, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePreviewRun } from "@/api/hooks";
-import { humanBytes } from "@/lib/format";
+import { fmtScore, humanBytes } from "@/lib/format";
 import { useDialog } from "@/lib/useDialog";
 import { m } from "@/paraglide/messages";
 import { torrentLabel } from "./shared";
@@ -86,8 +86,8 @@ export function ConfirmLiveModal({ open, onClose, onConfirm }: {
                       {candidates.map((c) => (
                         <tr key={c.torrent_hash}>
                           <td className="mono" style={{ color: "var(--fg-3)", width: 40 }}>#{c.rank}</td>
-                          <td>{torrentLabel(c.torrent_name, c.torrent_hash)}</td>
-                          <td className="num" style={{ width: 70 }}>{c.score.toFixed(1)}</td>
+                          <td className="name-cell"><span className="name-text" title={c.torrent_name}>{torrentLabel(c.torrent_name, c.torrent_hash)}</span></td>
+                          <td className="num" style={{ width: 70 }}>{fmtScore(c.score)}</td>
                           <td className="num" style={{ width: 80 }}>{humanBytes(c.would_free_bytes)}</td>
                         </tr>
                       ))}
@@ -100,7 +100,7 @@ export function ConfirmLiveModal({ open, onClose, onConfirm }: {
 
           <div className="field">
             <label className="field-label">
-              {m.actions_type_label_before()} <span style={{ fontFamily: "'Geist Mono',ui-monospace,monospace", color: "var(--red-2)" }}>{expected}</span> {m.actions_type_label_after()}
+              {m.actions_type_label_before()} <span style={{ fontFamily: "var(--mono)", color: "var(--red-2)" }}>{expected}</span> {m.actions_type_label_after()}
             </label>
             <input
               className="ds-input mono-val"

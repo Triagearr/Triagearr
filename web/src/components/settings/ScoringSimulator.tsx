@@ -4,6 +4,8 @@ import type { ScoringSimResultT, SimFactorT } from "@/api/schemas";
 import type { SectionHelpers } from "./SettingsField";
 import { Badge } from "@/components/ui/Badge";
 import { m } from "@/paraglide/messages";
+import { scoreTier, TIER_COLOR } from "@/components/ScoreCell";
+import { fmtScore } from "@/lib/format";
 import { FACTOR_LABEL } from "@/lib/scoringFactors";
 
 // ARCH_LABEL / ARCH_DESC map the backend's stable identifiers to localized
@@ -47,12 +49,6 @@ function useDebounced<T extends string>(value: T, ms: number): T {
   return v;
 }
 
-function fmt(n: number): string {
-  if (Math.abs(n) >= 1000) return n.toFixed(0);
-  if (Number.isInteger(n)) return String(n);
-  return n.toFixed(2);
-}
-
 function FactorRow({ f }: { f: SimFactorT }) {
   const gated = !!f.gate;
   const c = f.contribution;
@@ -60,16 +56,16 @@ function FactorRow({ f }: { f: SimFactorT }) {
   const tone = gated
     ? "bg-muted-foreground/40"
     : c > 0
-      ? "bg-emerald-500"
+      ? "bg-amber-500"
       : c < 0
-        ? "bg-rose-500"
+        ? "bg-emerald-500"
         : "bg-muted-foreground/40";
   const label = FACTOR_LABEL[f.name]?.() ?? f.name;
   const gateLabel = f.gate ? (GATE_LABEL[f.gate]?.() ?? f.gate) : "";
   return (
     <div className="grid grid-cols-[minmax(0,8rem)_1fr_3.5rem] items-center gap-2 text-xs leading-none">
       <span
-        className={gated ? "text-muted-foreground line-through truncate" : "text-foreground truncate"}
+        className={gated ? "text-muted-foreground line-through sm:truncate" : "text-foreground truncate"}
         title={label}
       >
         {label}
@@ -88,10 +84,10 @@ function FactorRow({ f }: { f: SimFactorT }) {
           </div>
           <span
             className="justify-self-end font-mono font-medium"
-            style={{ color: c > 0 ? "var(--green-2)" : c < 0 ? "var(--red-2)" : "var(--fg-3)" }}
+            style={{ color: c > 0 ? "var(--amber-2)" : c < 0 ? "var(--green-2)" : "var(--fg-3)" }}
           >
             {c > 0 ? "+" : ""}
-            {fmt(c)}
+            {fmtScore(c)}
           </span>
         </>
       )}
@@ -102,8 +98,7 @@ function FactorRow({ f }: { f: SimFactorT }) {
 function ResultRow({ r }: { r: ScoringSimResultT }) {
   const [open, setOpen] = useState(false);
   const score = r.breakdown.score;
-  // A strongly negative score is a veto/guard hit — surface it as protected.
-  const protectedHit = score <= -100;
+  const tier = scoreTier(score);
   const title = ARCH_LABEL[r.name]?.() ?? r.name;
   const desc = ARCH_DESC[r.name]?.() ?? "";
   return (
@@ -116,23 +111,16 @@ function ResultRow({ r }: { r: ScoringSimResultT }) {
         <span className="text-muted-foreground text-xs w-3 shrink-0">{open ? "▾" : "▸"}</span>
         <div className="flex-1 min-w-0">
           <div className="text-sm font-medium">{title}</div>
-          <div className="text-[11px] leading-tight text-muted-foreground truncate">{desc}</div>
+          <div className="text-[11px] leading-tight text-muted-foreground sm:truncate">{desc}</div>
         </div>
-        <Badge
-          variant="outline"
-          className={
-            protectedHit
-              ? "border-transparent bg-rose-600 text-white dark:bg-rose-600"
-              : "border-transparent bg-emerald-600 text-white dark:bg-emerald-600"
-          }
-        >
-          {protectedHit ? m.settings_scoring_sim_protected() : m.settings_scoring_sim_reapable()}
+        <Badge variant={tier === "kept" ? "success" : "warning"}>
+          {tier === "kept" ? m.settings_scoring_sim_protected() : m.settings_scoring_sim_reapable()}
         </Badge>
         <span
           className="font-mono text-sm w-16 text-right shrink-0"
-          style={{ color: protectedHit ? "var(--red-2)" : "var(--green-2)" }}
+          style={{ color: TIER_COLOR[tier] }}
         >
-          {fmt(score)}
+          {fmtScore(score)}
         </span>
       </button>
       {open && (

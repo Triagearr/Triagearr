@@ -130,7 +130,7 @@ export function SectionShell({
           </div>
         )}
 
-        <div className="flex items-center gap-3 pt-2 border-t">
+        <div className="flex flex-wrap items-center gap-3 pt-2 border-t">
           <Button onClick={onSave} disabled={dirtyCount === 0 || busy}>
             {busy
               ? m.settings_shell_saving_reloading()
@@ -202,12 +202,12 @@ export type FieldProps = {
 export function Field(p: FieldProps) {
   const id = useId();
   const cols = p.compact
-    ? "grid-cols-1 sm:grid-cols-[10rem_6rem_auto]"
+    ? "grid-cols-1 sm:grid-cols-[13rem_6rem_auto]"
     : "grid-cols-1 sm:grid-cols-[12rem_1fr_auto]";
   const labelEl = (
     <label
       htmlFor={id}
-      className={`text-muted-foreground font-mono text-xs ${p.tooltip ? "cursor-help underline decoration-dotted decoration-muted-foreground/60 underline-offset-2" : ""}`}
+      className={`text-muted-foreground text-xs ${p.tooltip ? "cursor-help underline decoration-dotted decoration-muted-foreground/60 underline-offset-2" : ""}`}
       title={p.tooltip ? undefined : p.keyName}
     >
       {p.label}

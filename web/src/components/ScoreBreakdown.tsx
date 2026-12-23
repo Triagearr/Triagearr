@@ -1,7 +1,7 @@
 import { m } from "@/paraglide/messages";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { FACTOR_LABEL, FACTOR_TIP } from "@/lib/scoringFactors";
-import { relativeTime } from "@/lib/format";
+import { fmtScore, relativeTime } from "@/lib/format";
 
 type Factor = {
   name?: string;
@@ -38,7 +38,7 @@ export function ScoreBreakdown({
       {typeof total === "number" && (
         <div className="text-sm">
           <span className="text-muted-foreground">{m.comp_score_total()}</span>{" "}
-          <span className="font-mono">{total.toFixed(2)}</span>
+          <span className="font-mono">{fmtScore(total)}</span>
         </div>
       )}
       <ul className="divide-y divide-border rounded-md border border-border bg-muted/30">
@@ -54,7 +54,7 @@ export function ScoreBreakdown({
             </span>
           );
           return (
-            <li key={key ?? `idx-${i}`} className="px-3 py-2 text-sm flex flex-col gap-0.5">
+            <li key={key ?? `idx-${i}`} className={`px-3 py-2 text-sm flex flex-col gap-0.5${r.contribution === 0 ? " opacity-60" : ""}`}>
               <div className="flex items-baseline justify-between">
                 {tip ? (
                   <Tooltip content={<span style={{ whiteSpace: "normal", display: "block", lineHeight: 1.35 }}>{tip()}</span>}>
@@ -63,10 +63,8 @@ export function ScoreBreakdown({
                 ) : nameEl}
                 <span className="font-mono text-xs text-muted-foreground">
                   {r.contribution !== undefined
-                    ? r.contribution.toFixed(2)
-                    : r.weight !== undefined
-                    ? r.weight.toFixed(2)
-                    : "—"}
+                    ? fmtScore(r.contribution)
+                    : fmtScore(r.weight)}
                 </span>
               </div>
               {(r.note || r.reason) && (

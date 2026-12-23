@@ -1,6 +1,8 @@
+import { X } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useDialog } from "@/lib/useDialog";
+import { m } from "@/paraglide/messages";
 
 type Props = {
   open: boolean;
@@ -68,12 +70,13 @@ export function Drawer({ open, onClose, title, children, className }: DrawerProp
           className,
         )}
       >
-        {title && (
-          <div className="px-6 py-4 border-b border-border sticky top-0 bg-card z-10">
-            <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
-          </div>
-        )}
-        <div className="px-6 py-5">{children}</div>
+        <div className="px-4 sm:px-6 py-4 border-b border-border sticky top-0 bg-card z-10 flex items-center justify-between gap-3">
+          <h2 id={titleId} className="text-lg font-semibold min-w-0">{title}</h2>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+            <X size={12} /> {m.common_close()}
+          </button>
+        </div>
+        <div className="px-4 sm:px-6 py-5">{children}</div>
       </div>
     </div>
   );

@@ -262,7 +262,7 @@ function CredentialField(p: {
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <label htmlFor={id} className="text-xs font-medium text-muted-foreground font-mono">{p.label}</label>
+        <label htmlFor={id} className="text-xs font-medium text-muted-foreground">{p.label}</label>
         <div className="flex items-center gap-1">
           {!p.dirty && p.overridden && (
             <>
@@ -360,7 +360,7 @@ function RoutingControls({
         <div className="text-xs text-muted-foreground mt-0.5">{m.settings_notif_min_severity_hint()}</div>
       </div>
       <div className="space-y-1.5">
-        <div className="text-xs font-medium text-muted-foreground font-mono">{m.settings_notif_min_severity()}</div>
+        <div className="text-xs font-medium text-muted-foreground">{m.settings_notif_min_severity()}</div>
         <Select aria-label={m.settings_notif_min_severity()} value={minSeverity || "info"} onChange={(e) => onMinSeverity(e.target.value)} className="w-full">
           {SEVERITIES.map((s) => (
             <option key={s} value={s}>
@@ -370,7 +370,7 @@ function RoutingControls({
         </Select>
       </div>
       <div className="space-y-1.5">
-        <div className="text-xs font-medium text-muted-foreground font-mono">{m.settings_notif_mute()}</div>
+        <div className="text-xs font-medium text-muted-foreground">{m.settings_notif_mute()}</div>
         <div className="text-xs text-muted-foreground">{m.settings_notif_mute_hint()}</div>
         <div className="grid gap-1.5">
           {catalogue
@@ -669,10 +669,10 @@ function DeliveriesPanel() {
         <div className="grid gap-1 rounded-lg border border-border p-3">
           {deliveries.data.map((d, i) => (
             <div key={i} className="flex items-center gap-2 text-sm">
-              <span className={cn("text-xs", d.ok ? "text-emerald-500" : "text-destructive")}>
+              <span className={cn("text-xs", d.ok ? "text-emerald-700 dark:text-emerald-300" : "text-destructive")}>
                 {d.ok ? m.settings_notif_delivery_ok() : m.settings_notif_delivery_failed()}
               </span>
-              <span className="font-medium">{d.provider}</span>
+              <span className="font-medium">{PROVIDERS.find((p) => p.id === d.provider)?.label ?? d.provider}</span>
               <span className="text-xs text-muted-foreground">{eventKindLabel(d.kind)}</span>
               {d.error && <span className="text-xs text-destructive truncate">{d.error}</span>}
             </div>

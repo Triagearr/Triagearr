@@ -1,7 +1,8 @@
 import { memo } from "react";
 import { EyeOff, Flame, Lock, Skull, Unlock } from "lucide-react";
 import { ScoreCell } from "@/components/ScoreCell";
-import { humanBytes, relativeTime } from "@/lib/format";
+import { fmtRatio, humanBytes, relativeTime } from "@/lib/format";
+import { torrentStateLabel } from "@/lib/torrentState";
 import { m } from "@/paraglide/messages";
 import type { TorrentListItemT } from "@/api/schemas";
 
@@ -41,13 +42,13 @@ function TorrentCardImpl({ torrent: t, selected, onClick }: Props) {
         {t.ratio != null && (
           <>
             <span className="torrent-card-sep">·</span>
-            <span className="mono">r{t.ratio.toFixed(2)}</span>
+            <span className="mono">{m.torrents_th_ratio()} {fmtRatio(t.ratio)}</span>
           </>
         )}
       </div>
       <div className="torrent-card-foot">
         <span>{t.category || "—"}</span>
-        {t.state && <><span className="torrent-card-sep">·</span><span>{t.state}</span></>}
+        {t.state && <><span className="torrent-card-sep">·</span><span>{torrentStateLabel(t.state)}</span></>}
         <span className="torrent-card-sep">·</span>
         <span>{relativeTime(t.last_seen)}</span>
       </div>

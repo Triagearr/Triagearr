@@ -6,7 +6,8 @@ import type { TorrentListItemT } from "@/api/schemas";
 import { ScoreCell } from "@/components/ScoreCell";
 import { TorrentCard } from "@/components/TorrentCard";
 import { TorrentDrawer } from "@/components/TorrentDrawer";
-import { humanBytes, relativeTime } from "@/lib/format";
+import { fmtCount, fmtRatio, humanBytes, relativeTime } from "@/lib/format";
+import { torrentStateLabel } from "@/lib/torrentState";
 import { useIsPhone } from "@/lib/useMediaQuery";
 import { m } from "@/paraglide/messages";
 
@@ -81,19 +82,19 @@ const TorrentRow = memo(function TorrentRow({ t, selected, onSelect }: RowProps)
         </div>
       </td>
       <td style={{ fontSize: 12, color: "var(--fg-2)" }}>
-        <span style={{ fontFamily: "'Geist Mono',ui-monospace,monospace", fontSize: 11.5 }}>
+        <span style={{ fontFamily: "var(--mono)", fontSize: 11.5 }}>
           {t.category || "—"}
         </span>
       </td>
       <td className="num">{humanBytes(t.size)}</td>
-      <td className="num">{t.ratio != null ? t.ratio.toFixed(3) : "—"}</td>
+      <td className="num">{fmtRatio(t.ratio)}</td>
       <td className="num">{t.seeders ?? "—"}</td>
       <td style={{ textAlign: "right", paddingRight: 12 }}>
         <ScoreCell score={t.score} />
       </td>
       <td>
         {t.state
-          ? <span className="badge" style={{ fontFamily: "'Geist Mono',ui-monospace,monospace", fontSize: 10.5 }}>{t.state}</span>
+          ? <span className="badge" title={t.state}>{torrentStateLabel(t.state)}</span>
           : <span style={{ color: "var(--fg-4)" }}>—</span>
         }
       </td>
@@ -173,7 +174,7 @@ function TorrentsPage() {
       <div className="topbar">
         <div className="topbar-title">{m.torrents_title()}</div>
         <div className="topbar-sub">
-          {list.data ? m.torrents_total_showing({ total: total.toLocaleString(), shown }) : m.common_loading()}
+          {list.data ? m.torrents_total_showing({ total: fmtCount(total), shown }) : m.common_loading()}
         </div>
       </div>
 
@@ -264,16 +265,16 @@ function TorrentsPage() {
 
         {/* Pagination */}
         <div className="pagination">
-          <span style={{ fontFamily: "'Geist Mono',ui-monospace,monospace" }}>
-            {Math.min(offset + 1, total).toLocaleString()}–{Math.min(offset + limit, total).toLocaleString()}
+          <span style={{ fontFamily: "var(--mono)" }}>
+            {fmtCount(Math.min(offset + 1, total))}–{fmtCount(Math.min(offset + limit, total))}
           </span>
           <span style={{ color: "var(--fg-4)" }}>/</span>
-          <span style={{ fontFamily: "'Geist Mono',ui-monospace,monospace" }}>{total.toLocaleString()}</span>
+          <span style={{ fontFamily: "var(--mono)" }}>{fmtCount(total)}</span>
           <div style={{ flex: 1 }} />
           <button className="btn btn-sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))}>
             ← {m.torrents_prev()}
           </button>
-          <span style={{ fontFamily: "'Geist Mono',ui-monospace,monospace", minWidth: 60, textAlign: "center", fontSize: 11.5 }}>
+          <span style={{ fontFamily: "var(--mono)", minWidth: 60, textAlign: "center", fontSize: 11.5 }}>
             {page} / {totalPages}
           </span>
           <button className="btn btn-sm" disabled={!list.data || offset + limit >= total} onClick={() => setOffset(offset + limit)}>

@@ -33,7 +33,7 @@ export function AllDeletionsTable({ actions, onSelectRun, onAudit }: {
             <div className="action-card-row1">
               <button
                 className="btn btn-ghost btn-sm"
-                style={{ fontFamily: "'Geist Mono',ui-monospace,monospace", padding: "0 4px" }}
+                style={{ fontFamily: "var(--mono)", padding: "0 4px" }}
                 onClick={(e) => { e.stopPropagation(); onSelectRun(a.run_id); }}
               >
                 #{a.run_id}
@@ -68,7 +68,7 @@ export function AllDeletionsTable({ actions, onSelectRun, onAudit }: {
             <td>
               <button
                 className="btn btn-ghost btn-sm"
-                style={{ fontFamily: "'Geist Mono',ui-monospace,monospace", padding: "0 4px" }}
+                style={{ fontFamily: "var(--mono)", padding: "0 4px" }}
                 onClick={(e) => { e.stopPropagation(); onSelectRun(a.run_id); }}
               >
                 #{a.run_id}

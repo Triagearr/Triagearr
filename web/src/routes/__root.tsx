@@ -2,8 +2,9 @@ import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
 import { Activity, Gauge, ListChecks, Menu, Moon, Settings, Sun, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSummary } from "@/api/hooks";
+import { diskColor } from "@/components/PressureGauge";
 import { Logo } from "@/components/Logo";
-import { relativeTime } from "@/lib/format";
+import { pct, relativeTime } from "@/lib/format";
 import { toggleTheme, resolveTheme, type Theme } from "@/lib/theme";
 import { availableLocales, changeLocale, currentLocale, localeNames, type Locale } from "@/lib/locale";
 import { m } from "@/paraglide/messages";
@@ -28,12 +29,12 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
   const volume = data?.volume;
   const usedPct =
     volume && Number(volume.total_bytes) > 0
-      ? ((Number(volume.used_bytes) / Number(volume.total_bytes)) * 100).toFixed(1)
+      ? (Number(volume.used_bytes) / Number(volume.total_bytes)) * 100
       : null;
-  const isCritical =
+  const usedColor =
     volume && usedPct != null
-      ? Number(usedPct) >= 100 - (volume.threshold_free_percent ?? 0)
-      : false;
+      ? diskColor(100 - usedPct, volume.threshold_free_percent ?? 0, volume.target_free_percent ?? 0)
+      : undefined;
 
   function handleThemeToggle() {
     const next = toggleTheme();
@@ -46,7 +47,7 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
         <Logo size={30} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="sidebar-brand-name">Triagearr</div>
-          <div className="sidebar-brand-sub" style={{ fontFamily: "'Geist Mono',ui-monospace,monospace" }}>
+          <div className="sidebar-brand-sub" style={{ fontFamily: "var(--mono)" }}>
             {data ? m.status_connected() : "—"}
           </div>
         </div>
@@ -76,8 +77,8 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
       <div className="sidebar-foot">
         <div className="sidebar-foot-row">
           <span>{m.sidebar_disk_pressure()}</span>
-          <strong style={{ color: isCritical ? "var(--red-2)" : usedPct ? "var(--amber-2)" : undefined }}>
-            {usedPct != null ? `${usedPct}%` : "—"}
+          <strong style={{ color: usedColor }}>
+            {pct(usedPct)}
           </strong>
         </div>
         <div className="sidebar-foot-row">

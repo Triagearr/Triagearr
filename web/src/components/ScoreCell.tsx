@@ -1,21 +1,31 @@
-// Score tier + cell shared by the dashboard and the torrents list. The tier
-// thresholds drive both the bar fill and the color band; keep them in sync
-// with the scorer's documented ranges (docs/SCORING.md).
-export function scoreTier(score: number | null | undefined): "low" | "med" | "high" {
-  if (score == null) return "low";
-  if (score <= 1) return "low";
-  if (score <= 5) return "med";
-  return "high";
+import { fmtScore } from "@/lib/format";
+
+export type ScoreTier = "kept" | "med" | "high";
+
+// The Decider never elects a negative score, so that is where "kept" starts.
+// Above it, ~80 is an ordinary old torrent and 100+ stacks several bonuses
+// (docs/SCORING.md).
+export function scoreTier(score: number): ScoreTier {
+  if (score < 0) return "kept";
+  return score < 100 ? "med" : "high";
 }
+
+export const TIER_COLOR: Record<ScoreTier, string> = {
+  kept: "var(--green-2)",
+  med: "var(--amber-2)",
+  high: "var(--red-2)",
+};
+
+// Score that fills the bar. Boosted torrents go far beyond and simply max out.
+const BAR_MAX = 200;
 
 export function ScoreCell({ score }: { score: number | null | undefined }) {
   if (score == null) return <span style={{ color: "var(--fg-4)" }}>—</span>;
-  const tier = scoreTier(score);
-  const pct = Math.min(100, Math.max(0, (score / 10) * 100));
+  const width = Math.min(100, Math.max(0, (score / BAR_MAX) * 100));
   return (
-    <span className={`score-cell ${tier}`}>
-      <span className="score-bar"><i style={{ width: `${pct}%` }} /></span>
-      <span className="score-val">{score.toFixed(2)}</span>
+    <span className={`score-cell ${scoreTier(score)}`}>
+      <span className="score-bar"><i style={{ width: `${width}%` }} /></span>
+      <span className="score-val">{fmtScore(score)}</span>
     </span>
   );
 }

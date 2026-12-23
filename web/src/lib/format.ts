@@ -28,7 +28,9 @@ function relativeFmt(): Intl.RelativeTimeFormat {
 // short forms vary by ICU build ("kB" vs "KB", "byte" vs "B") and don't pad
 // fraction digits, so byte sizes get conventional, stable abbreviations while
 // the count itself stays locale-aware (decimal separator, grouping).
-const byteLabels = ["B", "KB", "MB", "GB", "TB", "PB"] as const;
+// French writes them in octets.
+const byteLabels = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"] as const;
+const byteLabelsFr = ["o", "Kio", "Mio", "Gio", "Tio", "Pio"] as const;
 
 export function humanBytes(bytes: number | undefined | null): string {
   if (bytes == null || !isFinite(bytes)) return "—";
@@ -43,7 +45,23 @@ export function humanBytes(bytes: number | undefined | null): string {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(n);
-  return `${count} ${byteLabels[i]}`;
+  return `${count} ${(getLocale() === "fr" ? byteLabelsFr : byteLabels)[i]}`;
+}
+
+// A delete score: vetoes and boosts reach four or five digits, where decimals
+// are noise.
+export function fmtScore(v: number | undefined | null): string {
+  if (v == null || !isFinite(v)) return "—";
+  return numberFmt({ maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : 1 }).format(v);
+}
+
+export function fmtRatio(v: number | undefined | null): string {
+  if (v == null || !isFinite(v)) return "—";
+  return numberFmt({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+}
+
+export function fmtCount(v: number): string {
+  return numberFmt({}).format(v);
 }
 
 export function pct(v: number | undefined | null, digits = 1): string {

@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/Table";
+import { fmtRatio } from "@/lib/format";
 import { m } from "@/paraglide/messages";
 
 // TipLabel renders label text and, when a tip is given, wraps it in a hover
@@ -61,7 +62,7 @@ function DefaultsForm() {
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl">
         <NumberField
           label={m.settings_tracker_min_ratio()}
           tooltip={m.settings_tracker_tip_min_ratio()}
@@ -82,7 +83,7 @@ function DefaultsForm() {
           onChange={(v) => setDraft({ ...draft, rare_threshold: v })}
         />
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           disabled={!dirty || update.isPending}
           onClick={() => update.mutate(draft)}
@@ -176,7 +177,7 @@ function PoliciesTable() {
   };
 
   return (
-    <Table>
+    <Table className="stack-table">
       <THead>
         <TR>
           <TH>{m.settings_tracker_th_host()}</TH>
@@ -193,14 +194,14 @@ function PoliciesTable() {
           return (
             <TR key={row.tracker_host}>
               <TD className="font-mono text-xs">{row.tracker_host}</TD>
-              <TD className="text-right tabular-nums">{row.torrent_count}</TD>
+              <TD className="text-right tabular-nums" data-label={m.settings_tracker_th_torrents()}>{row.torrent_count}</TD>
               <TD>
                 {row.all_dead ? (
-                  <Badge variant="outline" className="border-transparent bg-rose-600 text-white dark:bg-rose-600">
+                  <Badge variant="destructive">
                     {m.settings_tracker_status_dead()}
                   </Badge>
                 ) : row.any_alive ? (
-                  <Badge variant="outline" className="border-transparent bg-emerald-600 text-white dark:bg-emerald-600">
+                  <Badge variant="success">
                     {m.settings_tracker_status_alive()}
                   </Badge>
                 ) : (
@@ -273,8 +274,8 @@ function PolicySummary({ row }: { row: TrackerHostStatT }) {
         {p.enabled ? m.settings_tracker_policy_active() : m.settings_tracker_policy_disabled()}
       </Badge>
       <span className="font-mono">
-        ratio≥{p.min_ratio} · seed≥{p.min_seed_days}d
-        {p.rare_threshold != null && ` · rare≤${p.rare_threshold}`}
+        {m.settings_tracker_editor_ratio()} {fmtRatio(p.min_ratio)} · {m.settings_tracker_editor_seed()} {p.min_seed_days}
+        {p.rare_threshold != null && ` · ${m.settings_tracker_editor_rare()} ${p.rare_threshold}`}
       </span>
     </div>
   );

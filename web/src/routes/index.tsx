@@ -12,16 +12,17 @@ import {
 } from "@/api/hooks";
 import { PressureGauge } from "@/components/PressureGauge";
 import { ScoreCell } from "@/components/ScoreCell";
-import { humanBytes, relativeTime } from "@/lib/format";
+import { fmtCount, humanBytes, relativeTime } from "@/lib/format";
 import type { ArrViewT, ClientViewT } from "@/api/schemas";
 import { ArrLogo } from "@/components/ArrLogo";
 import { TorrentClientLogo } from "@/components/TorrentClientLogo";
 import { cn } from "@/lib/cn";
+import { kindLabel } from "@/lib/kinds";
 import { m } from "@/paraglide/messages";
 
 function ModeBadge({ mode }: { mode: string }) {
   return mode === "live"
-    ? <span className="badge badge-solid-danger">● {m.common_mode_live()}</span>
+    ? <span className="badge badge-danger">{m.common_mode_live()}</span>
     : <span className="badge">{m.common_mode_dry_run()}</span>;
 }
 
@@ -97,7 +98,7 @@ function HealthTile({ logo, name, url, healthy, chips, lastError, lastHealthChec
       <div className="arr-tile-head">
         {logo}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="arr-tile-name" style={{ textTransform: "capitalize" }}>{name}</div>
+          <div className="arr-tile-name">{name}</div>
         </div>
         <div className="arr-tile-state">
           {healthy
@@ -123,7 +124,7 @@ function ArrHealthCard({ arr, conn }: { arr: ArrViewT; conn?: { enabled: boolean
   return (
     <HealthTile
       logo={<ArrLogo kind={arr.type.toLowerCase()} size={34} />}
-      name={arr.name}
+      name={kindLabel(arr.type.toLowerCase())}
       url={arr.url}
       healthy={arr.healthy}
       chips={conn && [
@@ -145,7 +146,7 @@ function ClientHealthCard({ client, conn }: {
   return (
     <HealthTile
       logo={<TorrentClientLogo kind={client.kind} size={34} />}
-      name={client.kind}
+      name={kindLabel(client.kind)}
       url={client.url}
       healthy={client.healthy}
       chips={conn && [
@@ -172,10 +173,10 @@ function Dashboard() {
   const torrentClients = data?.torrent_clients ?? [];
   const lastRuns = data?.last_runs ?? [];
   const topScore = data?.top_score ?? [];
-  // Only positive scores are genuine reap candidates — negative scores are
+  // Same rule as the Decider: negative scores are
   // vetoed/guard-protected and would never be deleted, so showing them under
   // "would be deleted first in a live run" misrepresents what a run does.
-  const reapCandidates = topScore.filter((t) => t.score > 0).slice(0, 10);
+  const reapCandidates = topScore.filter((t) => t.score >= 0).slice(0, 10);
   const volume = data?.volume;
 
   // Only scan the Decider when actually below target — when the volume already
@@ -228,11 +229,11 @@ function Dashboard() {
         {data && (
           <>
             {/* Stat cards */}
-            <div className="grid-resp" style={{ display: "grid", gridTemplateColumns: "repeat(5,1fr)", gap: 12, marginBottom: 14 }}>
+            <div className="stat-grid">
               <ModeStatCard mode={mode} />
-              <StatCard label={m.dash_stat_torrents_tracked()} value={data.counts.torrents} foot={m.dash_stat_in_qbittorrent()} />
-              <StatCard label={m.dash_stat_scored()} value={data.counts.scored} foot={m.dash_stat_last_cycle()} />
-              <StatCard label={m.dash_stat_actions_all_time()} value={data.counts.actions} foot={m.dash_stat_deletions_executed()} />
+              <StatCard label={m.dash_stat_torrents_tracked()} value={fmtCount(data.counts.torrents)} foot={m.dash_stat_in_qbittorrent()} />
+              <StatCard label={m.dash_stat_scored()} value={fmtCount(data.counts.scored)} foot={m.dash_stat_last_cycle()} />
+              <StatCard label={m.dash_stat_actions_all_time()} value={fmtCount(data.counts.actions)} foot={m.dash_stat_deletions_executed()} />
               <StatCard
                 label={m.dash_stat_arrs_healthy()}
                 value={totalArrs > 0 ? `${healthyArrs}/${totalArrs}` : "—"}
@@ -248,7 +249,7 @@ function Dashboard() {
                 <div className="card-head">
                   <span className="card-title">{m.dash_disk_pressure()}</span>
                   {volume?.path && (
-                    <span className="card-sub" style={{ fontFamily: "'Geist Mono',ui-monospace,monospace" }}>
+                    <span className="card-sub" style={{ fontFamily: "var(--mono)" }}>
                       {volume.path}
                     </span>
                   )}
@@ -348,7 +349,6 @@ function Dashboard() {
               <div className="card">
                 <div className="card-head">
                   <span className="card-title">{m.dash_connection_health()}</span>
-                  <span className="card-sub">{m.dash_polled_30s()}</span>
                 </div>
                 <div className="card-body arr-grid">
                   {arrs.map((a) => (

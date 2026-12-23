@@ -84,7 +84,7 @@ export function OutcomeBadge({ outcome }: { outcome: AuditOutcomeT }) {
 }
 
 export function ModeBadge({ mode }: { mode: string }) {
-  // Live runs are signalled by the status dots/badges; only dry-runs need an
-  // explicit tag so they aren't mistaken for the destructive default.
-  return mode === "live" ? null : <span className="badge">{m.common_mode_dry_run()}</span>;
+  return mode === "live"
+    ? <span className="badge badge-danger">{m.common_mode_live()}</span>
+    : <span className="badge">{m.common_mode_dry_run()}</span>;
 }

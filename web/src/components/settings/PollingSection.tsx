@@ -9,6 +9,14 @@ const INTERVALS = [
   "disk_interval",
 ] as const;
 
+const INTERVAL_LABEL: Record<(typeof INTERVALS)[number], () => string> = {
+  torrent_client_interval: m.settings_polling_label_torrent_client_interval,
+  arr_interval: m.settings_polling_label_arr_interval,
+  arr_file_min_interval: m.settings_polling_label_arr_file_min_interval,
+  tracker_interval: m.settings_polling_label_tracker_interval,
+  disk_interval: m.settings_polling_label_disk_interval,
+};
+
 // INTERVAL_TIP maps each poll interval to its short hover explanation.
 const INTERVAL_TIP: Record<(typeof INTERVALS)[number], () => string> = {
   torrent_client_interval: m.settings_polling_tip_torrent_client_interval,
@@ -32,9 +40,10 @@ export function PollingSection() {
               return (
                 <Field
                   key={k}
-                  label={name}
+                  label={INTERVAL_LABEL[name]()}
                   keyName={k}
                   type="text"
+                  compact
                   tooltip={INTERVAL_TIP[name]()}
                   placeholder={m.settings_polling_placeholder()}
                   value={h.fieldValue(k, p[name])}

@@ -27,6 +27,12 @@ function MarkLabel({ pct, color, side, bumpUp, children }: {
   );
 }
 
+// Red once a run would trigger, amber between threshold and target, else neutral.
+export function diskColor(free: number, threshold: number, target: number): string | undefined {
+  if (threshold > 0 && free <= threshold) return "var(--red-2)";
+  return target > 0 && free < target ? "var(--amber-2)" : undefined;
+}
+
 export function PressureGauge({
   volume,
   threshold: thresholdProp,
@@ -57,11 +63,12 @@ export function PressureGauge({
 
   let badge: string;
   let badgeClass: string;
+  const usedColor = diskColor(free, threshold, target);
   if (threshold > 0 && free <= threshold) {
     badge = m.comp_gauge_below_threshold();
     badgeClass = "badge badge-danger";
   } else if (target > 0 && free < target) {
-    badge = m.comp_gauge_above_target();
+    badge = m.comp_gauge_between();
     badgeClass = "badge badge-warn";
   } else {
     badge = m.comp_gauge_healthy();
@@ -75,15 +82,15 @@ export function PressureGauge({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {/* Header row */}
-      <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 10px" }}>
         <div style={{
-          fontSize: 28, fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1,
-          fontFamily: "'Geist Mono',ui-monospace,monospace",
-          color: threshold > 0 && free <= threshold ? "var(--red-2)" : "var(--amber-2)",
+          fontSize: 28, whiteSpace: "nowrap", fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1,
+          fontFamily: "var(--mono)",
+          color: usedColor,
         }}>
           {m.comp_gauge_pct_used({ pct: pct(100 - free) })}
         </div>
-        <div style={{ marginLeft: "auto" }}>
+        <div>
           <span className={badgeClass}>{badge}</span>
         </div>
       </div>
@@ -123,7 +130,7 @@ export function PressureGauge({
         </div>
         <div>
           <div className="gauge-lbl">{m.comp_gauge_free()}</div>
-          <div className="gauge-val" style={{ color: threshold > 0 && free <= threshold ? "var(--red-2)" : "var(--green-2)" }}>
+          <div className="gauge-val" style={{ color: usedColor }}>
             {humanBytes(Number(volume.free_bytes ?? 0))}
           </div>
         </div>
@@ -136,7 +143,7 @@ export function PressureGauge({
           paddingTop: 12, borderTop: "1px solid var(--border)", fontSize: 12,
         }}>
           <span style={{ color: "var(--fg-3)" }}>{m.comp_gauge_to_free_label()}</span>
-          <span style={{ fontWeight: 600, fontFamily: "'Geist Mono',ui-monospace,monospace" }}>
+          <span style={{ fontWeight: 600, fontFamily: "var(--mono)" }}>
             {humanBytes(needBytes)}
           </span>
           <span style={{ marginLeft: "auto" }}>
@@ -226,22 +233,20 @@ export function DiskGaugeEditor({
     set(value + step);
   }
 
-  const isCritical = usedPct >= thresholdUsed;
-
   return (
     <div className="disk-editor">
       {/* Header */}
       <div className="disk-editor-head">
         <div>
-          <div className="disk-editor-current" style={{ color: isCritical ? "var(--red-2)" : "var(--amber-2)" }}>
-            {usedPct.toFixed(1)}%
+          <div className="disk-editor-current" style={{ color: diskColor(100 - usedPct, thresholdFree, targetFree) }}>
+            {pct(usedPct)}
           </div>
           <div style={{ fontSize: 11, color: "var(--fg-3)", marginTop: 2 }}>
             {m.comp_gauge_currently_used()}
             {totalBytes && usedBytes
               ? m.comp_gauge_used_of_total({
-                  used: Math.round(usedBytes / 1e12 * 10) / 10,
-                  total: Math.round(totalBytes / 1e12 * 10) / 10,
+                  used: humanBytes(usedBytes),
+                  total: humanBytes(totalBytes),
                 })
               : ""}
           </div>
@@ -253,7 +258,7 @@ export function DiskGaugeEditor({
           ].map(({ label, value, color }) => (
             <div key={label} style={{ textAlign: "right" }}>
               <div style={{ fontSize: 11, color: "var(--fg-3)" }}>{label}</div>
-              <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color, fontFamily: "'Geist Mono',ui-monospace,monospace" }}>
+              <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color, fontFamily: "var(--mono)" }}>
                 {value}%
               </div>
             </div>
@@ -276,15 +281,14 @@ export function DiskGaugeEditor({
           <MarkLabel pct={thresholdUsed} color="var(--red)" side="above"
             bumpUp={Math.abs(thresholdUsed - targetUsed) < 18}>
             {isPhone
-              ? <strong style={{ fontFamily: "'Geist Mono',ui-monospace,monospace" }}>{thresholdFree}%</strong>
-              : <>{m.comp_gauge_trigger_when()} <strong style={{ fontFamily: "'Geist Mono',ui-monospace,monospace" }}>{thresholdFree}%</strong></>
+              ? <strong style={{ fontFamily: "var(--mono)" }}>{thresholdFree}%</strong>
+              : <>{m.comp_gauge_trigger_when()} <strong style={{ fontFamily: "var(--mono)" }}>{thresholdFree}%</strong></>
             }
           </MarkLabel>
-          <MarkLabel pct={targetUsed} color="var(--green)" side="above"
-            bumpUp={isPhone && Math.abs(thresholdUsed - targetUsed) < 18}>
+          <MarkLabel pct={targetUsed} color="var(--green)" side="above">
             {isPhone
-              ? <strong style={{ fontFamily: "'Geist Mono',ui-monospace,monospace" }}>{targetFree}%</strong>
-              : <>{m.comp_gauge_stop_when()} <strong style={{ fontFamily: "'Geist Mono',ui-monospace,monospace" }}>{targetFree}%</strong></>
+              ? <strong style={{ fontFamily: "var(--mono)" }}>{targetFree}%</strong>
+              : <>{m.comp_gauge_stop_when()} <strong style={{ fontFamily: "var(--mono)" }}>{targetFree}%</strong></>
             }
           </MarkLabel>
 
@@ -330,7 +334,7 @@ export function DiskGaugeEditor({
               position: "absolute",
               transform: usedT === 0 ? "none" : usedT === 100 ? "translateX(-100%)" : "translateX(-50%)",
               fontSize: 10.5, color: "var(--fg-4)",
-              left: `${usedT}%`, fontFamily: "'Geist Mono',ui-monospace,monospace",
+              left: `${usedT}%`, fontFamily: "var(--mono)",
             }}>
               {isPhone ? `${100 - usedT}%` : m.comp_gauge_pct_free({ pct: 100 - usedT })}
             </span>
