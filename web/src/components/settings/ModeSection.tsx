@@ -75,7 +75,7 @@ export function ModeSection() {
               {m.settings_mode_toggle_hint()}
             </div>
           </div>
-          <Switch checked={isLive} onCheckedChange={onToggle} disabled={busy} variant="danger" />
+          <Switch label={m.settings_mode_toggle_label()} checked={isLive} onCheckedChange={onToggle} disabled={busy} variant="danger" />
         </div>
 
         {isOverridden && !busy && (

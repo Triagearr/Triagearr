@@ -1,6 +1,6 @@
-import { type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { useEscapeKey } from "@/lib/useEscapeKey";
+import { useDialog } from "@/lib/useDialog";
 
 type Props = {
   open: boolean;
@@ -12,7 +12,8 @@ type Props = {
 };
 
 export function Modal({ open, onClose, title, description, children, className }: Props) {
-  useEscapeKey(open, onClose);
+  const ref = useDialog<HTMLDivElement>(open, onClose);
+  const titleId = useId();
 
   if (!open) return null;
   return (
@@ -23,14 +24,17 @@ export function Modal({ open, onClose, title, description, children, className }
         onClick={onClose}
       />
       <div
+        ref={ref}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
         className={cn(
-          "relative z-10 w-full max-w-lg rounded-lg border border-border bg-card text-card-foreground shadow-xl p-6",
+          "outline-none relative z-10 w-full max-w-lg rounded-lg border border-border bg-card text-card-foreground shadow-xl p-6",
           className,
         )}
       >
-        {title && <h2 className="text-lg font-semibold mb-1">{title}</h2>}
+        {title && <h2 id={titleId} className="text-lg font-semibold mb-1">{title}</h2>}
         {description && <p className="text-sm text-muted-foreground mb-4">{description}</p>}
         {children}
       </div>
@@ -47,22 +51,26 @@ type DrawerProps = {
 };
 
 export function Drawer({ open, onClose, title, children, className }: DrawerProps) {
-  useEscapeKey(open, onClose);
+  const ref = useDialog<HTMLDivElement>(open, onClose);
+  const titleId = useId();
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-40">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden="true" />
       <div
+        ref={ref}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
         className={cn(
-          "absolute right-0 top-0 h-full w-full max-w-xl bg-card border-l border-border shadow-xl overflow-y-auto",
+          "outline-none absolute right-0 top-0 h-full w-full max-w-xl bg-card border-l border-border shadow-xl overflow-y-auto",
           className,
         )}
       >
         {title && (
           <div className="px-6 py-4 border-b border-border sticky top-0 bg-card z-10">
-            <h2 className="text-lg font-semibold">{title}</h2>
+            <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
           </div>
         )}
         <div className="px-6 py-5">{children}</div>

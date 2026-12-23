@@ -86,7 +86,11 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
         </div>
         <div className="sidebar-foot-row">
           <span>{m.sidebar_torrent_client()}</span>
-          <span className={`dot ${torrentClientOk ? "green" : "red"}`} />
+          <span
+            className={`dot ${torrentClientOk ? "green" : "red"}`}
+            role="img"
+            aria-label={torrentClientOk ? m.status_connected() : m.settings_status_unreachable()}
+          />
         </div>
         {data?.last_runs?.[0] && (
           <div className="sidebar-foot-row">

@@ -5,6 +5,7 @@ import { ArrLogo } from "@/components/ArrLogo";
 import { ScoreBreakdown } from "@/components/ScoreBreakdown";
 import { scoreTier } from "@/components/ScoreCell";
 import { humanBytes, relativeTime } from "@/lib/format";
+import { useDialog } from "@/lib/useDialog";
 import { m } from "@/paraglide/messages";
 
 // The chart library is most of this page's weight and only this drawer uses it.
@@ -96,11 +97,13 @@ export function TorrentDrawer({ hash, onClose }: Props) {
   const score = t?.score?.score;
   const tier = scoreTier(score);
 
+  const ref = useDialog<HTMLElement>(open, onClose);
+
   if (!open) return null;
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <aside className="ds-drawer">
+      <aside ref={ref} tabIndex={-1} className="ds-drawer" role="dialog" aria-modal="true" aria-label={m.comp_drawer_torrent()}>
         {/* Header */}
         <div className="drawer-head" style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

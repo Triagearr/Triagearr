@@ -75,9 +75,9 @@ export function AllDeletionsTable({ actions, onSelectRun, onAudit }: {
               </button>
             </td>
             <td className="name-cell">
-              <span className="name-text" title={a.torrent_name ?? a.torrent_hash}>
+              <button type="button" className="name-text" title={a.torrent_name ?? a.torrent_hash}>
                 {torrentLabel(a.torrent_name, a.torrent_hash)}
-              </span>
+              </button>
             </td>
             <td><ActionStatusBadge status={a.status} /></td>
             <td className="num">{humanBytes(a.freed_bytes)}</td>

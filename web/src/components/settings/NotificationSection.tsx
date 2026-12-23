@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useId } from "react";
 import {
   useSettings,
   useUpdateSettings,
@@ -258,10 +258,11 @@ function CredentialField(p: {
   overridden: boolean;
   onRevert: () => void;
 }) {
+  const id = useId();
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <label className="text-xs font-medium text-muted-foreground font-mono">{p.label}</label>
+        <label htmlFor={id} className="text-xs font-medium text-muted-foreground font-mono">{p.label}</label>
         <div className="flex items-center gap-1">
           {!p.dirty && p.overridden && (
             <>
@@ -274,6 +275,7 @@ function CredentialField(p: {
         </div>
       </div>
       <Input
+        id={id}
         type={p.type}
         value={p.value}
         placeholder={p.placeholder}
@@ -302,7 +304,7 @@ function ToggleRow({
         <div className="text-sm font-medium">{label}</div>
         {hint && <div className="text-xs text-muted-foreground mt-0.5">{hint}</div>}
       </div>
-      <Switch checked={checked} onCheckedChange={onChange} />
+      <Switch label={label} checked={checked} onCheckedChange={onChange} />
     </div>
   );
 }
@@ -358,8 +360,8 @@ function RoutingControls({
         <div className="text-xs text-muted-foreground mt-0.5">{m.settings_notif_min_severity_hint()}</div>
       </div>
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-muted-foreground font-mono">{m.settings_notif_min_severity()}</label>
-        <Select value={minSeverity || "info"} onChange={(e) => onMinSeverity(e.target.value)} className="w-full">
+        <div className="text-xs font-medium text-muted-foreground font-mono">{m.settings_notif_min_severity()}</div>
+        <Select aria-label={m.settings_notif_min_severity()} value={minSeverity || "info"} onChange={(e) => onMinSeverity(e.target.value)} className="w-full">
           {SEVERITIES.map((s) => (
             <option key={s} value={s}>
               {severityLabel(s)}
@@ -368,7 +370,7 @@ function RoutingControls({
         </Select>
       </div>
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-muted-foreground font-mono">{m.settings_notif_mute()}</label>
+        <div className="text-xs font-medium text-muted-foreground font-mono">{m.settings_notif_mute()}</div>
         <div className="text-xs text-muted-foreground">{m.settings_notif_mute_hint()}</div>
         <div className="grid gap-1.5">
           {catalogue

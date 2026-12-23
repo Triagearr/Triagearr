@@ -3,11 +3,13 @@ import { cn } from "@/lib/cn";
 // Switch is the shared toggle primitive for settings rows. The danger variant
 // (rose track when on) signals high-stakes toggles like arming live mode.
 export function Switch({
+  label,
   checked,
   onCheckedChange,
   disabled,
   variant = "primary",
 }: {
+  label: string; // accessible name: the visible text sits outside the button
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
   disabled?: boolean;
@@ -15,7 +17,9 @@ export function Switch({
 }) {
   return (
     <button
+      type="button"
       role="switch"
+      aria-label={label}
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}

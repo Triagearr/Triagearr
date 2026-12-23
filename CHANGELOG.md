@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Polling a library that has not changed writes almost nothing to disk any more: files are stored again only when they change (from 6.1 MiB per files poll and 5 MiB per *arr poll to 0 and 56 KiB, for 1,000 torrents of 10 files). `inspect media` shows when a file last changed.
+- Web, keyboard and screen readers: table rows, sort headers and the disk thresholds work from the keyboard, dialogs keep the focus and close with Escape, form fields are tied to their labels, reduced motion is respected, and the advertised `/` shortcut exists.
 - Web: the torrents page loads its chart library only when a torrent is opened (its own script goes from 413 to 30 kB, 117 to 9 kB gzipped).
 
 ### Fixed

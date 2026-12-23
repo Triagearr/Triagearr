@@ -1,26 +1,20 @@
 import { X } from "lucide-react";
-import { useEffect } from "react";
 import { useAction } from "@/api/hooks";
 import { humanBytes, relativeTime } from "@/lib/format";
+import { useDialog } from "@/lib/useDialog";
 import { m } from "@/paraglide/messages";
 import { ActionStatusBadge, OutcomeBadge, auditStepLabel, labelOf } from "./labels";
 import { MetricGrid } from "./MetricGrid";
 
 export function AuditDrawer({ id, onClose }: { id: number | undefined; onClose: () => void }) {
   const detail = useAction(id);
-
-  useEffect(() => {
-    if (!id) return;
-    const fn = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", fn);
-    return () => document.removeEventListener("keydown", fn);
-  }, [id, onClose]);
+  const ref = useDialog<HTMLElement>(id !== undefined, onClose);
 
   if (!id) return null;
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <aside className="ds-drawer" style={{ width: 500 }} role="dialog" aria-modal="true">
+      <aside ref={ref} tabIndex={-1} className="ds-drawer" style={{ width: 500 }} role="dialog" aria-modal="true" aria-label={m.actions_audit_action({ id })}>
         <div className="drawer-head">
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 11, color: "var(--fg-3)", textTransform: "uppercase", letterSpacing: ".05em" }}>

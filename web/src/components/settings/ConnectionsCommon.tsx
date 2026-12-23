@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useId } from "react";
 import type { ReactNode } from "react";
 import { Check, Eye, EyeOff, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { FieldIdContext, Input } from "@/components/ui/Input";
 import { cn } from "@/lib/cn";
 import { m } from "@/paraglide/messages";
 
@@ -32,7 +32,7 @@ export function ConnectionsSectionShell({
         </div>
 
         {error != null && error !== false && (
-          <div className="text-sm text-destructive">{String(error)}</div>
+          <div role="alert" className="text-sm text-destructive">{String(error)}</div>
         )}
 
         <div className="arr-tile-grid">{children}</div>
@@ -82,7 +82,6 @@ export function SecretInput({
       />
       <button
         type="button"
-        tabIndex={-1}
         onClick={() => setRevealed((r) => !r)}
         aria-label={revealed ? m.settings_secret_hide() : m.settings_secret_show()}
         title={revealed ? m.settings_secret_hide() : m.settings_secret_show()}
@@ -222,13 +221,14 @@ export function FieldRow({
   hint?: string;
   children: ReactNode;
 }) {
+  const id = useId();
   return (
     <div className="grid grid-cols-1 sm:grid-cols-[9rem_1fr] sm:items-center gap-1 sm:gap-3 text-sm">
-      <label className="text-muted-foreground">
+      <label htmlFor={id} className="text-muted-foreground">
         {label}
         {hint && <span className="block text-xs text-muted-foreground/70">{hint}</span>}
       </label>
-      <div>{children}</div>
+      <FieldIdContext.Provider value={id}><div>{children}</div></FieldIdContext.Provider>
     </div>
   );
 }

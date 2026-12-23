@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useSettings, useUpdateSettings, type SettingsOverrideInput } from "@/api/hooks";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -125,7 +125,7 @@ export function SectionShell({
         <div className="space-y-2">{render(helpers)}</div>
 
         {error && (
-          <div className="text-sm text-destructive border border-destructive/50 rounded-md p-2">
+          <div role="alert" className="text-sm text-destructive border border-destructive/50 rounded-md p-2">
             {error}
           </div>
         )}
@@ -200,11 +200,13 @@ export type FieldProps = {
 };
 
 export function Field(p: FieldProps) {
+  const id = useId();
   const cols = p.compact
     ? "grid-cols-1 sm:grid-cols-[10rem_6rem_auto]"
     : "grid-cols-1 sm:grid-cols-[12rem_1fr_auto]";
   const labelEl = (
     <label
+      htmlFor={id}
       className={`text-muted-foreground font-mono text-xs ${p.tooltip ? "cursor-help underline decoration-dotted decoration-muted-foreground/60 underline-offset-2" : ""}`}
       title={p.tooltip ? undefined : p.keyName}
     >
@@ -233,6 +235,7 @@ export function Field(p: FieldProps) {
       </div>
       {p.type === "checkbox" ? (
         <input
+          id={id}
           type="checkbox"
           className="h-4 w-4 justify-self-start accent-primary"
           checked={p.value === "true"}
@@ -240,6 +243,7 @@ export function Field(p: FieldProps) {
         />
       ) : (
         <Input
+          id={id}
           type={p.type}
           value={p.value}
           placeholder={p.placeholder}

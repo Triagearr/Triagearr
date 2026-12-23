@@ -1,7 +1,8 @@
 import { AlertTriangle, Zap } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { usePreviewRun } from "@/api/hooks";
 import { humanBytes } from "@/lib/format";
+import { useDialog } from "@/lib/useDialog";
 import { m } from "@/paraglide/messages";
 import { torrentLabel } from "./shared";
 
@@ -12,8 +13,7 @@ export function ConfirmLiveModal({ open, onClose, onConfirm }: {
   const [armed, setArmed] = useState(false);
   const [count, setCount] = useState(5);
   const expected = "LIVE";
-  const cardRef = useRef<HTMLDivElement>(null);
-  const restoreFocus = useRef<HTMLElement | null>(null);
+  const cardRef = useDialog<HTMLDivElement>(open, onClose);
 
   // Fetch the plan a live run would execute right now, only while open.
   const preview = usePreviewRun(open);
@@ -31,30 +31,6 @@ export function ConfirmLiveModal({ open, onClose, onConfirm }: {
     return () => clearInterval(tick);
   }, [open]);
 
-  // Escape to close + a minimal focus trap: remember the previously focused
-  // element, keep Tab within the card, restore focus on close.
-  useEffect(() => {
-    if (!open) return;
-    restoreFocus.current = document.activeElement as HTMLElement | null;
-    const fn = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { onClose(); return; }
-      if (e.key !== "Tab" || !cardRef.current) return;
-      const focusable = cardRef.current.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input, [href], [tabindex]:not([tabindex="-1"])',
-      );
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    };
-    document.addEventListener("keydown", fn);
-    return () => {
-      document.removeEventListener("keydown", fn);
-      restoreFocus.current?.focus?.();
-    };
-  }, [open, onClose]);
-
   if (!open) return null;
   const matches = typed === expected;
   const canExecute = matches && armed && hasCandidates;
@@ -64,6 +40,7 @@ export function ConfirmLiveModal({ open, onClose, onConfirm }: {
       <div
         className="modal-card"
         ref={cardRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={m.actions_trigger_live_run()}
@@ -130,6 +107,7 @@ export function ConfirmLiveModal({ open, onClose, onConfirm }: {
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
               placeholder={expected}
+              aria-label={`${m.actions_type_label_before()} ${expected} ${m.actions_type_label_after()}`}
               autoFocus
             />
           </div>

@@ -83,7 +83,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
               disabled={login.isPending}
             />
             {login.isError && (
-              <div className="text-sm text-destructive">{String(login.error)}</div>
+              <div role="alert" className="text-sm text-destructive">{String(login.error)}</div>
             )}
             <Button
               type="submit"

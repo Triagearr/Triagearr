@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useId } from "react";
 import {
   useScoringDefaults,
   useUpdateScoringDefaults,
@@ -115,12 +115,14 @@ function NumberField({
   step?: number;
   onChange: (n: number) => void;
 }) {
+  const id = useId();
   return (
     <div className="flex flex-col gap-1">
-      <label className="text-xs text-muted-foreground">
+      <label htmlFor={id} className="text-xs text-muted-foreground">
         <TipLabel text={label} tip={tooltip} />
       </label>
       <Input
+        id={id}
         type="number"
         step={step ?? 1}
         value={value}

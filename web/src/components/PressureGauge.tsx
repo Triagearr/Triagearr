@@ -199,9 +199,9 @@ export function DiskGaugeEditor({
       const used = xToPctUsed(ev.clientX);
       const free = Math.round(100 - used);
       if (which === "threshold") {
-        onThreshold(Math.max(1, Math.min(targetFree - 1, free)));
+        setThreshold(free);
       } else {
-        onTarget(Math.max(thresholdFree + 1, Math.min(80, free)));
+        setTarget(free);
       }
     };
     const onUp = () => {
@@ -213,6 +213,17 @@ export function DiskGaugeEditor({
     document.addEventListener("pointermove", onMove);
     document.addEventListener("pointerup", onUp);
     document.addEventListener("pointercancel", onUp);
+  }
+
+  const setThreshold = (free: number) => onThreshold(Math.max(1, Math.min(targetFree - 1, free)));
+  const setTarget = (free: number) => onTarget(Math.max(thresholdFree + 1, Math.min(80, free)));
+
+  // Free space grows to the left, so the arrows follow the handle on screen.
+  function onHandleKey(e: React.KeyboardEvent, value: number, set: (free: number) => void) {
+    const step = { ArrowLeft: 1, ArrowUp: 1, PageUp: 5, ArrowRight: -1, ArrowDown: -1, PageDown: -5 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    set(value + step);
   }
 
   const isCritical = usedPct >= thresholdUsed;
@@ -282,6 +293,12 @@ export function DiskGaugeEditor({
             type="button"
             className={`disk-handle threshold${dragging === "threshold" ? " active" : ""}`}
             style={{ left: `${thresholdUsed}%`, touchAction: "none" }}
+            role="slider"
+            aria-label={m.settings_disk_threshold_label()}
+            aria-valuemin={1}
+            aria-valuemax={targetFree - 1}
+            aria-valuenow={thresholdFree}
+            onKeyDown={(e) => onHandleKey(e, thresholdFree, setThreshold)}
             onPointerDown={(e) => startDrag("threshold", e)}
           >
             <div className="disk-handle-line" />
@@ -293,6 +310,12 @@ export function DiskGaugeEditor({
             type="button"
             className={`disk-handle target${dragging === "target" ? " active" : ""}`}
             style={{ left: `${targetUsed}%`, touchAction: "none" }}
+            role="slider"
+            aria-label={m.settings_disk_target_label()}
+            aria-valuemin={thresholdFree + 1}
+            aria-valuemax={80}
+            aria-valuenow={targetFree}
+            onKeyDown={(e) => onHandleKey(e, targetFree, setTarget)}
             onPointerDown={(e) => startDrag("target", e)}
           >
             <div className="disk-handle-line" />

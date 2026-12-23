@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Flame, Lock, Search, Unlock } from "lucide-react";
-import { memo, useCallback, useDeferredValue, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import { useTorrentCategories, useTorrents } from "@/api/hooks";
 import type { TorrentListItemT } from "@/api/schemas";
 import { ScoreCell } from "@/components/ScoreCell";
@@ -38,10 +38,15 @@ function SortTh({
   style?: React.CSSProperties;
 }) {
   return (
-    <th className="sortable" style={style} onClick={() => onSort(field)}>
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+    <th
+      className="sortable"
+      style={style}
+      aria-sort={sort !== field ? undefined : order === "asc" ? "ascending" : "descending"}
+      onClick={() => onSort(field)}
+    >
+      <button type="button">
         {label} <SortIcon active={sort === field} order={order} />
-      </span>
+      </button>
     </th>
   );
 }
@@ -59,7 +64,8 @@ const TorrentRow = memo(function TorrentRow({ t, selected, onSelect }: RowProps)
       onClick={() => onSelect(t.hash)}
     >
       <td className="name-cell">
-        <div className="name-text">{t.name}</div>
+        {/* The click bubbles to the row; the button makes it reachable by keyboard. */}
+        <button type="button" className="name-text">{t.name}</button>
         <div className="name-meta">
           {t.private
             ? <span className="badge"><Lock size={9} /> {m.torrents_badge_private()}</span>
@@ -144,6 +150,18 @@ function TorrentsPage() {
     [navigate],
   );
 
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || detail || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [detail]);
+
   const total = list.data?.total ?? 0;
   const shown = list.data?.torrents.length ?? 0;
   const page = Math.floor(offset / limit) + 1;
@@ -168,6 +186,9 @@ function TorrentsPage() {
             <input
               className="ds-input"
               style={{ paddingLeft: 28, fontSize: 12 }}
+              ref={searchRef}
+              type="search"
+              aria-label={m.torrents_search_placeholder()}
               placeholder={m.torrents_search_placeholder()}
               value={q}
               onChange={(e) => { setQ(e.target.value); setOffset(0); }}
@@ -175,6 +196,7 @@ function TorrentsPage() {
           </div>
           <select
             className="ds-select"
+            aria-label={m.torrents_th_category()}
             style={{ width: 170 }}
             value={category}
             onChange={(e) => { setCategory(e.target.value); setOffset(0); }}

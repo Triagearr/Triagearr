@@ -157,9 +157,9 @@ export function RunDetail({ run, onAudit }: { run: RunResponseT; onAudit: (id: n
                 <tr key={a.id} className="clickable" onClick={() => onAudit(a.id)}>
                   <td className="mono" style={{ color: "var(--fg-3)" }}>#{a.rank}</td>
                   <td className="name-cell">
-                    <span className="name-text" title={a.torrent_name ?? a.torrent_hash}>
+                    <button type="button" className="name-text" title={a.torrent_name ?? a.torrent_hash}>
                       {torrentLabel(a.torrent_name, a.torrent_hash)}
-                    </span>
+                    </button>
                   </td>
                   <td><ActionStatusBadge status={a.status} /></td>
                   <td className="num">{humanBytes(a.freed_bytes)}</td>
