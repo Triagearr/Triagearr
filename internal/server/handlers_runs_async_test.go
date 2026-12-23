@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -47,11 +48,11 @@ func (c *blockingClient) Delete(_ context.Context, _ triagearr.Hash, _ triagearr
 // candidate (h1) over a 5%-free volume, so a live run elects it.
 func buildSrvWithActor(t *testing.T) (http.Handler, *store.Store, func()) {
 	t.Helper()
-	srv, s, release := newSrvWithActor(t)
+	srv, s, release := newSrvWithActor(t, "127.0.0.1:0")
 	return srv.Handler(), s, release
 }
 
-func newSrvWithActor(t *testing.T) (*server.Server, *store.Store, func()) {
+func newSrvWithActor(t *testing.T, bind string) (*server.Server, *store.Store, func()) {
 	t.Helper()
 	s := testStore(t)
 	seed(t, s)
@@ -63,7 +64,7 @@ func newSrvWithActor(t *testing.T) (*server.Server, *store.Store, func()) {
 		Deleter: func(string) (triagearr.FileDeleter, bool) { return nil, false },
 	})
 	srv := server.New(server.Options{
-		Bind:   "127.0.0.1:0",
+		Bind:   bind,
 		APIKey: testAPIKey,
 		Store:  s,
 	}, &server.Engine{
@@ -86,17 +87,27 @@ func newSrvWithActor(t *testing.T) (*server.Server, *store.Store, func()) {
 // Stopping the daemon must not cut a deletion half-way: Start outlasts the
 // torrent in flight, whose run ends in a terminal state.
 func TestStart_WaitsForLiveRunOnShutdown(t *testing.T) {
-	srv, s, release := newSrvWithActor(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	addr := ln.Addr().String()
+	require.NoError(t, ln.Close())
+	srv, s, release := newSrvWithActor(t, addr)
 	ctx, shutdown := context.WithCancel(context.Background())
+	defer shutdown()
 	stopped := make(chan error, 1)
-	started := make(chan struct{})
-	go func() { close(started); stopped <- srv.Start(ctx) }()
-	<-started
-	time.Sleep(50 * time.Millisecond) // let Start bind its context
+	go func() { stopped <- srv.Start(ctx) }()
 
-	w := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(w, authedReq(http.MethodPost, "/api/v1/runs", `{"mode":"live"}`))
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	// Over the wire, as in production: a run is bound to the context Start set.
+	require.Eventually(t, func() bool {
+		c, err := net.Dial("tcp", addr)
+		return err == nil && c.Close() == nil
+	}, 3*time.Second, 10*time.Millisecond, "the server never listened")
+	req := authedReq(http.MethodPost, "http://"+addr+"/api/v1/runs", `{"mode":"live"}`)
+	req.RequestURI = "" // set by httptest, refused by a client
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	require.NoError(t, res.Body.Close())
+	require.Equal(t, http.StatusOK, res.StatusCode)
 	require.Eventually(t, func() bool {
 		var n int
 		return s.DB().Get(&n, `SELECT COUNT(*) FROM actions`) == nil && n == 1
