@@ -1,12 +1,14 @@
 import { ArrowUpRight, Flame, Lock, Shield, ShieldOff, Snowflake, Unlock, X } from "lucide-react";
-import { memo, useMemo } from "react";
+import { lazy, memo, Suspense, useMemo } from "react";
 import { useSetTorrentCandidateBoost, useSetTorrentProtected, useSnapshots, useTorrent } from "@/api/hooks";
 import { ArrLogo } from "@/components/ArrLogo";
 import { ScoreBreakdown } from "@/components/ScoreBreakdown";
 import { scoreTier } from "@/components/ScoreCell";
-import { Sparkline } from "@/components/Sparkline";
 import { humanBytes, relativeTime } from "@/lib/format";
 import { m } from "@/paraglide/messages";
+
+// The chart library is most of this page's weight and only this drawer uses it.
+const Sparkline = lazy(() => import("@/components/Sparkline").then((mod) => ({ default: mod.Sparkline })));
 
 // Maps each *arr kind to its detail-page route prefix. whisparr_v2 is a
 // Sonarr fork (series), v3 a Radarr fork (movies); Lidarr keys on artist.
@@ -224,7 +226,9 @@ export function TorrentDrawer({ hash, onClose }: Props) {
                 <div className="drawer-section-title">{m.comp_drawer_ratio_30d()}</div>
                 <div style={{ background: "var(--card-2)", border: "1px solid var(--border)", borderRadius: 6, padding: "10px 12px" }}>
                   <div style={{ color: tier === "high" ? "var(--red-2)" : "var(--primary)" }}>
-                    <Sparkline data={ratioSeries}  />
+                    <Suspense fallback={<div className="h-32" />}>
+                      <Sparkline data={ratioSeries} />
+                    </Suspense>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", marginTop: 4, fontSize: 11, color: "var(--fg-3)", fontFamily: "'Geist Mono',ui-monospace,monospace" }}>
                     <span>{m.comp_drawer_30d_ago()}</span>
