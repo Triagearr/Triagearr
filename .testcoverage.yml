@@ -2,7 +2,6 @@
 # embed glue and test doubles are excluded so the number reflects "is the
 # testable code tested", not "are the mocks exercised".
 profile: coverage.out
-local-prefix: github.com/Triagearr/Triagearr
 
 threshold:
   # No new internal package ships below this floor; a single total would let a
