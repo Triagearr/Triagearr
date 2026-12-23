@@ -194,7 +194,7 @@ func inspectMediaAction(ctx context.Context, cmd *cli.Command) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "FILE_ID\tSIZE\tLAST_SEEN\tPATH")
+	_, _ = fmt.Fprintln(tw, "FILE_ID\tSIZE\tUPDATED\tPATH")
 	for _, f := range files {
 		_, _ = fmt.Fprintf(tw, "%d\t%s\t%s\t%s\n",
 			f.FileID, humanBytes(f.Size), f.LastSeen.Format(time.RFC3339), f.Path,

@@ -16,7 +16,18 @@ type TorrentFileRow struct {
 	SizeBytes   int64      `db:"size_bytes"`
 	Nlink       *int64     `db:"nlink"`
 	SampledAt   *time.Time `db:"sampled_at"`
+	// StatFailed is set by the files poller when it could not read the file
+	// (other than "not found"). Never stored.
+	StatFailed bool `db:"-"`
 }
+
+const upsertTorrentFileSQL = `
+	INSERT INTO torrent_files(torrent_hash, rel_path, size_bytes, nlink, sampled_at)
+	VALUES (?, ?, ?, ?, ?)
+	ON CONFLICT(torrent_hash, rel_path) DO UPDATE SET
+		size_bytes=excluded.size_bytes,
+		nlink=excluded.nlink,
+		sampled_at=excluded.sampled_at`
 
 // UpsertTorrentFile records one (hash, rel_path) row, refreshing nlink and
 // sampled_at when the files-poller revisits. nlink is nullable: a fresh row
@@ -28,57 +39,68 @@ func (s *Store) UpsertTorrentFile(ctx context.Context, hash triagearr.Hash, relP
 	} else {
 		sampledArg = ts(sampledAt)
 	}
-	_, err := s.writer.ExecContext(ctx, `
-		INSERT INTO torrent_files(torrent_hash, rel_path, size_bytes, nlink, sampled_at)
-		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(torrent_hash, rel_path) DO UPDATE SET
-			size_bytes=excluded.size_bytes,
-			nlink=excluded.nlink,
-			sampled_at=excluded.sampled_at
-	`, string(hash), relPath, size, nlink, sampledArg)
+	_, err := s.writer.ExecContext(ctx, upsertTorrentFileSQL, string(hash), relPath, size, nlink, sampledArg)
 	if err != nil {
 		return fmt.Errorf("upserting torrent_file %s/%s: %w", hash, relPath, err)
 	}
 	return nil
 }
 
-// UpsertTorrentFiles batches UpsertTorrentFile for one files-poller pass in a
-// single transaction with one prepared statement. The poller stats every file
-// of every torrent (~50k rows on a large library); writing them one Exec at a
-// time meant 50k separate round-trips on the writer connection. Each row's
-// SampledAt maps a nil pointer to SQL NULL, same as the single-row variant.
-func (s *Store) UpsertTorrentFiles(ctx context.Context, rows []TorrentFileRow) error {
-	if len(rows) == 0 {
+// SyncTorrentFiles makes the stored files of one torrent match rows, which must
+// hold every file the client lists. Rows of files the torrent no longer has go
+// away: their last nlink would otherwise block its election forever. Unchanged
+// rows are not rewritten, so a steady-state poll writes nothing; sampled_at is
+// thus the time the values last changed. A row flagged StatFailed keeps whatever
+// is stored for it.
+func (s *Store) SyncTorrentFiles(ctx context.Context, hash triagearr.Hash, rows []TorrentFileRow) error {
+	stored, err := s.TorrentFilesByHash(ctx, hash)
+	if err != nil {
+		return err
+	}
+	stale := make(map[string]TorrentFileRow, len(stored))
+	for _, r := range stored {
+		stale[r.RelPath] = r
+	}
+	var changed []TorrentFileRow
+	for _, r := range rows {
+		old, known := stale[r.RelPath]
+		delete(stale, r.RelPath)
+		same := known && old.SizeBytes == r.SizeBytes && (old.Nlink == nil) == (r.Nlink == nil) &&
+			(r.Nlink == nil || *old.Nlink == *r.Nlink)
+		if !same && !r.StatFailed {
+			changed = append(changed, r)
+		}
+	}
+	if len(changed) == 0 && len(stale) == 0 {
 		return nil
 	}
 	tx, err := s.writer.BeginTxx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin tx for torrent_files batch: %w", err)
+		return fmt.Errorf("begin tx for torrent_files of %s: %w", hash, err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	stmt, err := tx.PreparexContext(ctx, `
-		INSERT INTO torrent_files(torrent_hash, rel_path, size_bytes, nlink, sampled_at)
-		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(torrent_hash, rel_path) DO UPDATE SET
-			size_bytes=excluded.size_bytes,
-			nlink=excluded.nlink,
-			sampled_at=excluded.sampled_at
-	`)
+	stmt, err := tx.PreparexContext(ctx, upsertTorrentFileSQL)
 	if err != nil {
 		return fmt.Errorf("prepare torrent_files upsert: %w", err)
 	}
 	defer func() { _ = stmt.Close() }()
-	for _, r := range rows {
+	for _, r := range changed {
 		var sampledArg any
 		if r.SampledAt != nil && !r.SampledAt.IsZero() {
 			sampledArg = ts(*r.SampledAt)
 		}
-		if _, err := stmt.ExecContext(ctx, r.TorrentHash, r.RelPath, r.SizeBytes, r.Nlink, sampledArg); err != nil {
-			return fmt.Errorf("upserting torrent_file %s/%s: %w", r.TorrentHash, r.RelPath, err)
+		if _, err := stmt.ExecContext(ctx, string(hash), r.RelPath, r.SizeBytes, r.Nlink, sampledArg); err != nil {
+			return fmt.Errorf("upserting torrent_file %s/%s: %w", hash, r.RelPath, err)
+		}
+	}
+	for path := range stale {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM torrent_files WHERE torrent_hash = ? AND rel_path = ?`, string(hash), path); err != nil {
+			return fmt.Errorf("removing torrent_file %s/%s: %w", hash, path, err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit torrent_files batch: %w", err)
+		return fmt.Errorf("commit torrent_files of %s: %w", hash, err)
 	}
 	return nil
 }

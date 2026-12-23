@@ -16,7 +16,7 @@ import (
 // FilesStore is the subset of *store.Store the files poller needs.
 type FilesStore interface {
 	ListTorrentsBasic(ctx context.Context) ([]store.TorrentBasic, error)
-	UpsertTorrentFiles(ctx context.Context, rows []store.TorrentFileRow) error
+	SyncTorrentFiles(ctx context.Context, hash triagearr.Hash, rows []store.TorrentFileRow) error
 }
 
 // FilesQbit is the qBit subset the files poller needs.
@@ -74,6 +74,9 @@ func (p *FilesPoller) tick(ctx context.Context) error {
 			slog.Warn("files poller: TorrentFiles failed", "hash", t.Hash, "err", err)
 			continue
 		}
+		if len(files) == 0 {
+			continue // metadata not fetched yet
+		}
 		batch := make([]store.TorrentFileRow, 0, len(files))
 		for _, f := range files {
 			abs := filepath.Join(t.SavePath, f.Name)
@@ -95,23 +98,24 @@ func (p *FilesPoller) tick(ctx context.Context) error {
 				// Actor's T3.5 will catch any TOCTOU re-appearance.
 				missing++
 			default:
-				// Transient FS error (EIO, EACCES, NFS hiccup). Skip the upsert
+				// Transient FS error (EIO, EACCES, NFS hiccup). Flag the row
 				// to preserve the previously-good nlink — overwriting with NULL
 				// would silently bypass the Decider's cross-seed pre-filter for
 				// this file until the next successful tick.
 				statErrors++
 				slog.Warn("files poller: stat failed",
 					"hash", t.Hash, "path", abs, "err", statErr)
+				batch = append(batch, store.TorrentFileRow{RelPath: f.Name, StatFailed: true})
 				continue
 			}
 			sampledAt := now
 			batch = append(batch, store.TorrentFileRow{
-				TorrentHash: t.Hash, RelPath: f.Name, SizeBytes: storedSize,
+				RelPath: f.Name, SizeBytes: storedSize,
 				Nlink: nlinkArg, SampledAt: &sampledAt,
 			})
 		}
-		if err := p.Store.UpsertTorrentFiles(ctx, batch); err != nil {
-			slog.Warn("files poller: batch upsert failed", "hash", t.Hash, "err", err)
+		if err := p.Store.SyncTorrentFiles(ctx, triagearr.Hash(t.Hash), batch); err != nil {
+			slog.Warn("files poller: storing files failed", "hash", t.Hash, "err", err)
 			continue
 		}
 		totalFiles += len(batch)

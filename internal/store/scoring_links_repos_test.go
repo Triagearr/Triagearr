@@ -65,8 +65,7 @@ func TestLinkedMedia_ForHashAndAll(t *testing.T) {
 	require.Contains(t, hashes, triagearr.Hash("hashtwo"))
 
 	// The *arr upgraded hashone's file: the import row stays, the link is gone.
-	_, err = s.PruneMediaFiles(ctx, triagearr.ArrTypeSonarr, 1, time.Now().Add(time.Hour))
-	require.NoError(t, err)
+	require.NoError(t, s.SyncMediaFiles(ctx, triagearr.ArrTypeSonarr, 1, nil))
 	hashes, err = s.HashesWithArrImports(ctx)
 	require.NoError(t, err)
 	require.NotContains(t, hashes, triagearr.Hash("hashone"))

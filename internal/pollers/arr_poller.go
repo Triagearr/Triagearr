@@ -13,9 +13,8 @@ import (
 type ArrStore interface {
 	UpsertArrInstance(ctx context.Context, typ triagearr.ArrType, url string, healthy bool, lastErr string) error
 	UpsertMediaItems(ctx context.Context, items []triagearr.MediaItem) error
-	UpsertMediaFiles(ctx context.Context, files []triagearr.MediaFile) error
+	SyncMediaFiles(ctx context.Context, arrType triagearr.ArrType, mediaID triagearr.MediaID, files []triagearr.MediaFile) error
 	PruneMedia(ctx context.Context, arrType triagearr.ArrType, before time.Time) (int, error)
-	PruneMediaFiles(ctx context.Context, arrType triagearr.ArrType, mediaID triagearr.MediaID, before time.Time) (int, error)
 	UpsertArrImports(ctx context.Context, arrType triagearr.ArrType, recs []triagearr.ImportRecord) error
 	MaxHistoryID(ctx context.Context, arrType triagearr.ArrType) (int64, error)
 }
@@ -122,14 +121,11 @@ func (p *ArrPoller) pollOne(ctx context.Context, inst triagearr.ArrInstance) {
 				filesFailed++
 				continue
 			}
-			if err := p.Store.UpsertMediaFiles(ctx, files); err != nil {
-				logger.Warn("upsert media_files batch failed", "id", m.ID, "err", err)
+			if err := p.Store.SyncMediaFiles(ctx, inst.Type(), m.ID, files); err != nil {
+				logger.Warn("storing media_files failed", "id", m.ID, "err", err)
 				continue
 			}
 			filesTotal += len(files)
-			if _, err := p.Store.PruneMediaFiles(ctx, inst.Type(), m.ID, pollStart); err != nil {
-				logger.Warn("prune media_files failed", "id", m.ID, "err", err)
-			}
 		}
 	}
 	imports, importsFailed := p.syncImports(ctx, inst, logger)

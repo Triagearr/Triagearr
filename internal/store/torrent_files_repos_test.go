@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/Triagearr/Triagearr/internal/store"
 	"github.com/Triagearr/Triagearr/internal/triagearr"
 )
 
@@ -57,6 +58,40 @@ func TestUpsertTorrentFile_ConflictUpdates(t *testing.T) {
 	require.NotNil(t, rows[0].Nlink)
 	require.Equal(t, int64(3), *rows[0].Nlink)
 	require.NotNil(t, rows[0].SampledAt)
+}
+
+func TestSyncTorrentFiles(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	t0 := time.Now().UTC().Truncate(time.Second)
+	sync := func(at time.Time, rows ...store.TorrentFileRow) map[string]store.TorrentFileRow {
+		for i := range rows {
+			rows[i].SampledAt = &at
+		}
+		require.NoError(t, s.SyncTorrentFiles(ctx, "h", rows))
+		stored, err := s.TorrentFilesByHash(ctx, "h")
+		require.NoError(t, err)
+		out := map[string]store.TorrentFileRow{}
+		for _, r := range stored {
+			out[r.RelPath] = r
+		}
+		return out
+	}
+	sync(t0,
+		store.TorrentFileRow{RelPath: "same", SizeBytes: 1, Nlink: i64ptr(2)},
+		store.TorrentFileRow{RelPath: "linked", SizeBytes: 1, Nlink: i64ptr(1)},
+		store.TorrentFileRow{RelPath: "unreadable", SizeBytes: 1, Nlink: i64ptr(2)},
+		store.TorrentFileRow{RelPath: "renamed-away", SizeBytes: 1, Nlink: i64ptr(9)},
+	)
+	got := sync(t0.Add(time.Hour),
+		store.TorrentFileRow{RelPath: "same", SizeBytes: 1, Nlink: i64ptr(2)},
+		store.TorrentFileRow{RelPath: "linked", SizeBytes: 1, Nlink: i64ptr(2)},
+		store.TorrentFileRow{RelPath: "unreadable", StatFailed: true},
+	)
+	require.Len(t, got, 3, "a file the torrent no longer has must not keep blocking it")
+	require.Equal(t, t0, got["same"].SampledAt.UTC(), "an unchanged row is not rewritten")
+	require.Equal(t, int64(2), *got["linked"].Nlink)
+	require.Equal(t, int64(2), *got["unreadable"].Nlink, "a failed stat keeps the known value")
 }
 
 func TestTorrentFilesByHash_UnknownHashEmpty(t *testing.T) {
