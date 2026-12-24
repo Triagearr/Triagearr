@@ -97,7 +97,7 @@ In practice Triagearr sees this coming: it counts the links before touching anyt
 
 ### Stale linking
 
-A media file moved by *arr (e.g. rename after metadata refresh) cannot rely on cached paths. Under ADR-0012 the linker is API-only: each *arr poll refreshes `arr_imports` from history, and consumers always read the current row. The `nlink` check is taken at action time, never cached — see T3.5 below.
+A media file moved by *arr (e.g. rename after metadata refresh) cannot rely on cached paths. Under ADR-0012 the linker is API-only: each *arr poll refreshes `arr_imports` from history, and consumers always read the current row. An *arr that no longer has the last import Triagearr stored was reinstalled or restored: its history is read again from the start and replaces the old one, whose file IDs now name other titles. The `nlink` check is taken at action time, never cached — see T3.5 below.
 
 ### Multiple files per torrent (TV season packs, music albums, packs)
 
@@ -128,8 +128,11 @@ if H unknown to qBit: ABORT; if any nlink(f) > ceiling: SKIP
 if another torrent has one of qbit_files at the same path: SKIP
 if more videos have nlink 2 than arr_targets are hardlinks: SKIP
    (one of them has another holder: the *arr deletes would be for nothing)
-if an arr_target has neither the name nor the folder it was imported to, nor the
-   size of any torrent file: ABORT (file ID reused by a reinstalled *arr)
+if an arr_target has neither the name it was imported under nor the size of any
+   torrent file: ABORT (file ID reused by a reinstalled *arr; for an archived
+   release, which has no size to compare, the import folder will do)
+if none of qbit_files is on disk and the save path is missing or empty: ABORT
+   (lost mount)
 
 # T3 — fan out *arr deletes (a 404 counts as deleted: the file is already gone)
 for (instance, file_id) in arr_targets:

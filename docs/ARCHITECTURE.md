@@ -284,7 +284,7 @@ Concrete implementations live under `internal/clients/arr/{sonarr,radarr,lidarr,
 
 ## Storage schema
 
-The authoritative schema is the single embedded migration [`internal/store/migrations/0001_init.sql`](../internal/store/migrations/0001_init.sql) (release candidates share this baseline; from 1.0 on, every schema change is an additive migration applied at startup). Summary of the live tables:
+The authoritative schema is the single embedded migration [`internal/store/migrations/0001_init.sql`](../internal/store/migrations/0001_init.sql) (the 1.0 baseline; every later schema change is an additive migration applied at startup). Summary of the live tables:
 
 | Table | Purpose | Estimated row count (500 torrents, 1y) |
 |---|---|---|

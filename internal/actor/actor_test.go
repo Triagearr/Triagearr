@@ -555,6 +555,26 @@ func TestActor_NlinkRecheck_EnoentProceeds(t *testing.T) {
 	require.Equal(t, triagearr.ActionSucceeded, src.actions[1].Status)
 }
 
+// When the save path is the mount point itself, a lost volume leaves it there,
+// empty: the files are not gone, they are out of sight.
+func TestActor_EmptySavePath_IsALostMount(t *testing.T) {
+	items := []triagearr.RunItem{{TorrentHash: "h", SizeBytes: 1000}}
+	src := newFakeSource(liveRun(items), items, map[triagearr.Hash][]triagearr.Link{
+		"h": {{ArrType: triagearr.ArrTypeSonarr, FileID: 1}},
+	})
+	q := &fakeQbit{
+		torrents: map[triagearr.Hash]triagearr.Torrent{"h": {SavePath: t.TempDir(), State: "stalledUP"}},
+		files:    map[triagearr.Hash][]triagearr.TorrentFile{"h": {{Name: "ep01.mkv"}}},
+	}
+	d := newFakeDeleter("sonarr")
+	a := actor.New(actor.Options{Source: src, Client: q, Deleter: resolverFor(d)})
+
+	require.NoError(t, a.Execute(context.Background(), 1))
+	require.Empty(t, d.calls)
+	require.Empty(t, q.calls)
+	require.Equal(t, triagearr.ActionAbortedNlinkCheck, src.actions[1].Status)
+}
+
 // TestActor_TorrentFilesNotRetried pins ADR-0027: the Actor retries only its
 // own writes, not the TorrentFiles read. A transient failure there is surfaced
 // after a single call (the client owns read retries), aborting on the nlink step.
@@ -810,20 +830,23 @@ func TestActor_ReusedFileID_KeepsTheOtherTitle(t *testing.T) {
 	for name, tc := range map[string]struct {
 		live string
 		size int64
+		file string
 		want triagearr.ActionStatus
 	}{
-		"another_title":       {"/lib/New Movie (2024)/New Movie.mkv", 5, triagearr.ActionAbortedArrFail},
-		"renamed":             {"/lib/Old Movie (2001)/Old Movie [1080p].mkv", 5, triagearr.ActionSucceeded},
-		"library_moved":       {"/films/Old Movie (2001)/Old Movie.mkv", 5, triagearr.ActionSucceeded},
-		"renamed_and_moved":   {"/films/Old Movie/Old Movie [1080p].mkv", 1000, triagearr.ActionSucceeded},
-		"replaced_same_place": {imported, 5, triagearr.ActionSucceeded},
+		"another_title":       {"/lib/New Movie (2024)/New Movie.mkv", 5, "old.mkv", triagearr.ActionAbortedArrFail},
+		"another_episode":     {"/lib/Old Movie (2001)/Other Episode.mkv", 5, "old.mkv", triagearr.ActionAbortedArrFail},
+		"renamed":             {"/lib/Old Movie (2001)/Old Movie [1080p].mkv", 1000, "old.mkv", triagearr.ActionSucceeded},
+		"renamed_archive":     {"/lib/Old Movie (2001)/Old Movie [1080p].mkv", 5, "old.rar", triagearr.ActionSucceeded},
+		"library_moved":       {"/films/Old Movie (2001)/Old Movie.mkv", 5, "old.mkv", triagearr.ActionSucceeded},
+		"renamed_and_moved":   {"/films/Old Movie/Old Movie [1080p].mkv", 1000, "old.mkv", triagearr.ActionSucceeded},
+		"replaced_same_place": {imported, 5, "old.mkv", triagearr.ActionSucceeded},
 	} {
 		t.Run(name, func(t *testing.T) {
 			items := []triagearr.RunItem{{TorrentHash: "h", SizeBytes: 1000}}
 			src := newFakeSource(liveRun(items), items, map[triagearr.Hash][]triagearr.Link{
 				"h": {{ArrType: triagearr.ArrTypeRadarr, FileID: 12, ImportedPath: imported, LivePath: tc.live, Size: tc.size}},
 			})
-			q := &fakeQbit{files: map[triagearr.Hash][]triagearr.TorrentFile{"h": {{Name: "old.mkv", Size: 1000}}}}
+			q := &fakeQbit{files: map[triagearr.Hash][]triagearr.TorrentFile{"h": {{Name: tc.file, Size: 1000}}}}
 			d := newFakeDeleter("radarr")
 			stat := func(string) (int64, int64, error) { return 1000, int64(2 - len(d.calls)), nil }
 			a := actor.New(actor.Options{Source: src, Client: q, Deleter: resolverFor(d), Stat: stat})

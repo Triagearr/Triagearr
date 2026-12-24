@@ -59,7 +59,7 @@ implementing one Go interface (`ArrInstance`/`FileDeleter`, `TorrentClient`, or
 
 ## Status
 
-**Release candidate for 1.0.** Feature-complete for 1.0; remaining work is testing and fixes. It deletes files: start in dry-run and check its choices before going live. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+**Stable since 1.0.** It deletes files: start in dry-run and check its choices before going live. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Quick start
 
@@ -79,10 +79,10 @@ docker run -d \
   -e TZ=Europe/Paris \
   -e SONARR_API_KEY=... \
   -e RADARR_API_KEY=... \
-  ghcr.io/triagearr/triagearr:rc
+  ghcr.io/triagearr/triagearr:latest
 ```
 
-`config/` must be writable by the `--user` you pick. Until 1.0.0 is out, use `:rc` (or a pinned `1.0.0-rcN`): `:latest` is still the older 0.8.1.
+`config/` must be writable by the `--user` you pick. Pin a version (`:1.0.0`) if you prefer to choose when to upgrade.
 
 > **Open the dashboard right after the first start and create the operator account.** Until then the API answers nothing without the key in `/config/api_key`, but whoever opens the page first creates the account. Behind a reverse proxy that already authenticates every request, set `http.external_auth: true` instead: see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#behind-traefik-and-a-forward-auth-proxy).
 

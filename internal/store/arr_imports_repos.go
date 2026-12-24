@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -22,11 +24,27 @@ func (s *Store) UpsertArrImports(ctx context.Context, arrType triagearr.ArrType,
 	if len(recs) == 0 {
 		return nil
 	}
+	return s.writeArrImports(ctx, arrType, recs, false)
+}
+
+// ReplaceArrImports swaps the whole import history of one *arr for recs, in one
+// transaction: an *arr that starts its history over reuses the file IDs, and the
+// old rows would name other titles.
+func (s *Store) ReplaceArrImports(ctx context.Context, arrType triagearr.ArrType, recs []triagearr.ImportRecord) error {
+	return s.writeArrImports(ctx, arrType, recs, true)
+}
+
+func (s *Store) writeArrImports(ctx context.Context, arrType triagearr.ArrType, recs []triagearr.ImportRecord, replace bool) error {
 	tx, err := s.writer.BeginTxx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx for arr_imports batch: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if replace {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM arr_imports WHERE arr_type = ?`, string(arrType)); err != nil {
+			return fmt.Errorf("clearing arr_imports of %s: %w", arrType, err)
+		}
+	}
 	stmt, err := tx.PreparexContext(ctx, `
 		INSERT INTO arr_imports(arr_type, file_id, download_id, dropped_path, imported_path, history_id, imported_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -55,19 +73,26 @@ func (s *Store) UpsertArrImports(ctx context.Context, arrType triagearr.ArrType,
 	return nil
 }
 
-// MaxHistoryID returns the highest history.id we've ingested for one *arr
-// instance, so the next poll can fetch only the delta.
-func (s *Store) MaxHistoryID(ctx context.Context, arrType triagearr.ArrType) (int64, error) {
-	var v *int64
-	if err := s.reader.GetContext(ctx, &v, `
-		SELECT MAX(history_id) FROM arr_imports WHERE arr_type = ?
-	`, string(arrType)); err != nil {
-		return 0, fmt.Errorf("max history_id for %s: %w", arrType, err)
+// LastArrImport returns the import with the highest history.id we've ingested for
+// one *arr (identifiers only), so the next poll can fetch only the delta. Zero
+// when there is none.
+func (s *Store) LastArrImport(ctx context.Context, arrType triagearr.ArrType) (triagearr.ImportRecord, error) {
+	var row struct {
+		HistoryID  int64  `db:"history_id"`
+		FileID     int64  `db:"file_id"`
+		DownloadID string `db:"download_id"`
 	}
-	if v == nil {
-		return 0, nil
+	err := s.reader.GetContext(ctx, &row, `
+		SELECT history_id, file_id, download_id FROM arr_imports
+		WHERE arr_type = ? ORDER BY history_id DESC LIMIT 1
+	`, string(arrType))
+	if errors.Is(err, sql.ErrNoRows) {
+		return triagearr.ImportRecord{}, nil
 	}
-	return *v, nil
+	if err != nil {
+		return triagearr.ImportRecord{}, fmt.Errorf("last arr_import of %s: %w", arrType, err)
+	}
+	return triagearr.ImportRecord{HistoryID: row.HistoryID, FileID: row.FileID, DownloadID: triagearr.Hash(row.DownloadID)}, nil
 }
 
 // LinksByHash returns the per-file links for a torrent: every *arr file that

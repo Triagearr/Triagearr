@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/Triagearr/Triagearr/internal/triagearr"
@@ -16,7 +17,8 @@ type ArrStore interface {
 	SyncMediaFiles(ctx context.Context, arrType triagearr.ArrType, mediaID triagearr.MediaID, files []triagearr.MediaFile) error
 	PruneMedia(ctx context.Context, arrType triagearr.ArrType, before time.Time) (int, error)
 	UpsertArrImports(ctx context.Context, arrType triagearr.ArrType, recs []triagearr.ImportRecord) error
-	MaxHistoryID(ctx context.Context, arrType triagearr.ArrType) (int64, error)
+	ReplaceArrImports(ctx context.Context, arrType triagearr.ArrType, recs []triagearr.ImportRecord) error
+	LastArrImport(ctx context.Context, arrType triagearr.ArrType) (triagearr.ImportRecord, error)
 }
 
 // ArrPoller iterates the configured *arr instances and refreshes media + health.
@@ -135,27 +137,48 @@ func (p *ArrPoller) pollOne(ctx context.Context, inst triagearr.ArrInstance) {
 		"imports_new", imports, "imports_failed", importsFailed)
 }
 
-// syncImports pulls the *arr-side import history delta (since the highest
-// history_id we've already stored) and upserts arr_imports. Skipped silently
-// when the client doesn't implement ImportLister (stub clients).
+// syncImports pulls the *arr-side import history delta (from the last import
+// stored) and upserts arr_imports. Skipped silently when the client doesn't
+// implement ImportLister (stub clients).
+//
+// The last import is asked for again: when the *arr no longer has it, it was
+// reinstalled or restored from a backup and hands out the same IDs to other
+// titles (or the title was removed from it, history included). What we remember
+// is then replaced by the history it has now.
 func (p *ArrPoller) syncImports(ctx context.Context, inst triagearr.ArrInstance, logger *slog.Logger) (ok, failed int) {
 	lister, hasImportLister := inst.(triagearr.ImportLister)
 	if !hasImportLister {
 		return 0, 0
 	}
-	since, err := p.Store.MaxHistoryID(ctx, inst.Type())
+	last, err := p.Store.LastArrImport(ctx, inst.Type())
 	if err != nil {
-		logger.Warn("max history_id failed", "err", err)
+		logger.Warn("reading the last import failed", "err", err)
 		return 0, 0
 	}
-	recs, err := lister.ListImports(ctx, since)
+	recs, err := lister.ListImports(ctx, max(last.HistoryID-1, 0))
+	write := p.Store.UpsertArrImports
+	if err == nil && last.HistoryID > 0 && !hasImport(recs, last) {
+		// The delta stops at the first older record by date; look at all of them
+		// before concluding.
+		recs, err = lister.ListImports(ctx, 0)
+		if err == nil && !hasImport(recs, last) {
+			logger.Info("import history started over, reading it again", "last_history_id", last.HistoryID, "imports", len(recs))
+			write = p.Store.ReplaceArrImports
+		}
+	}
 	if err != nil {
 		logger.Warn("list imports failed", "err", err)
 		return 0, 0
 	}
-	if err := p.Store.UpsertArrImports(ctx, inst.Type(), recs); err != nil {
+	if err := write(ctx, inst.Type(), recs); err != nil {
 		logger.Warn("upsert arr_imports batch failed", "err", err)
 		return 0, len(recs)
 	}
 	return len(recs), 0
+}
+
+func hasImport(recs []triagearr.ImportRecord, want triagearr.ImportRecord) bool {
+	return slices.ContainsFunc(recs, func(r triagearr.ImportRecord) bool {
+		return r.HistoryID == want.HistoryID && r.FileID == want.FileID && r.DownloadID == want.DownloadID
+	})
 }

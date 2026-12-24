@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+First stable release. **Coming from a version older than 1.0.0-rc3, start with a new database**: the older ones are not upgraded. From 1.0.0 on, they will be.
+
+### Fixed
+
+- **A reinstalled or restored *arr is noticed.** Triagearr kept the old import history, waiting for IDs that would only come much later, and could take one episode of a season for another. It now reads the history again from the start.
+- A file renamed in place is deleted only if its size is still one of the torrent's. The folder alone, which every episode of a season shares, no longer proves anything.
+- **An empty save path is taken for a lost mount.** When the volume was mounted on the save path itself and went away, the files passed for already deleted, and the library copy could follow.
+
 ## [1.0.0-rc10] - 2026-12-23
 
 ### Fixed

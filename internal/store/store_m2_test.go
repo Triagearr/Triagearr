@@ -558,12 +558,12 @@ func TestLinksByHash_SizeFromMediaFileNotImport(t *testing.T) {
 	require.Equal(t, int64(5000), got[0].Size, "size must come from the live media_files row, not the import history")
 }
 
-func TestMaxHistoryID_ReturnsZeroWhenEmpty(t *testing.T) {
+func TestLastArrImport(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()
-	max, err := s.MaxHistoryID(ctx, triagearr.ArrTypeSonarr)
+	last, err := s.LastArrImport(ctx, triagearr.ArrTypeSonarr)
 	require.NoError(t, err)
-	require.Equal(t, int64(0), max)
+	require.Equal(t, int64(0), last.HistoryID)
 
 	require.NoError(t, s.UpsertArrImport(ctx, triagearr.ArrTypeSonarr, triagearr.ImportRecord{
 		HistoryID: 42, FileID: 1, DownloadID: "deadbeef", ImportedAt: time.Now().UTC(),
@@ -571,9 +571,32 @@ func TestMaxHistoryID_ReturnsZeroWhenEmpty(t *testing.T) {
 	require.NoError(t, s.UpsertArrImport(ctx, triagearr.ArrTypeSonarr, triagearr.ImportRecord{
 		HistoryID: 17, FileID: 2, DownloadID: "deadbeef", ImportedAt: time.Now().UTC(),
 	}))
-	max, err = s.MaxHistoryID(ctx, triagearr.ArrTypeSonarr)
+	last, err = s.LastArrImport(ctx, triagearr.ArrTypeSonarr)
 	require.NoError(t, err)
-	require.Equal(t, int64(42), max)
+	require.Equal(t, int64(42), last.HistoryID)
+	require.Equal(t, int64(1), last.FileID)
+	require.Equal(t, triagearr.Hash("deadbeef"), last.DownloadID)
+}
+
+func TestReplaceArrImports_OnlyThatArr(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	rec := triagearr.ImportRecord{HistoryID: 42, FileID: 1, DownloadID: "old", ImportedAt: time.Now().UTC()}
+	require.NoError(t, s.UpsertArrImport(ctx, triagearr.ArrTypeSonarr, rec))
+	require.NoError(t, s.UpsertArrImport(ctx, triagearr.ArrTypeRadarr, rec))
+
+	require.NoError(t, s.ReplaceArrImports(ctx, triagearr.ArrTypeSonarr, []triagearr.ImportRecord{{HistoryID: 3, FileID: 2, DownloadID: "new", ImportedAt: time.Now().UTC()}}))
+	last, err := s.LastArrImport(ctx, triagearr.ArrTypeSonarr)
+	require.NoError(t, err)
+	require.Equal(t, triagearr.Hash("new"), last.DownloadID)
+
+	require.NoError(t, s.ReplaceArrImports(ctx, triagearr.ArrTypeSonarr, nil))
+	n, err := s.CountArrImports(ctx, triagearr.ArrTypeSonarr)
+	require.NoError(t, err)
+	require.Zero(t, n)
+	n, err = s.CountArrImports(ctx, triagearr.ArrTypeRadarr)
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
 }
 
 func TestVacuum_SkipsBelowThreshold(t *testing.T) {

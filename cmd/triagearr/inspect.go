@@ -265,11 +265,11 @@ func inspectImportsAction(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		max, err := s.MaxHistoryID(ctx, pair.typ)
+		last, err := s.LastArrImport(ctx, pair.typ)
 		if err != nil {
 			return err
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%d\t%d\n", pair.typ, n, max)
+		_, _ = fmt.Fprintf(tw, "%s\t%d\t%d\n", pair.typ, n, last.HistoryID)
 	}
 	return tw.Flush()
 }

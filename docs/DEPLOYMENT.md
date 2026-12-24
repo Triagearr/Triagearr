@@ -24,8 +24,6 @@ Why: Triagearr matches qBittorrent's `save_path` against your configured `volume
 | `:latest` | Most recent stable release |
 | `:rc` | Most recent release candidate |
 
-Until 1.0.0 is out, `:latest` is still 0.8.1: use `:rc` or a pinned `1.0.0-rcN`.
-
 Architectures: `linux/amd64`, `linux/arm64`. ARM v7 is **not** supported.
 
 ## Minimal `docker run`
@@ -46,7 +44,7 @@ docker run -d \
   -e TZ=Europe/Paris \
   -e SONARR_API_KEY=... \
   -e RADARR_API_KEY=... \
-  ghcr.io/triagearr/triagearr:rc
+  ghcr.io/triagearr/triagearr:latest
 ```
 
 `config.yml` must exist before the first start. It needs `http.bind: ":9494"` (the example has it): on the built-in default, `127.0.0.1:9494`, a published port reaches nothing.
@@ -74,7 +72,7 @@ Volumes:
 # docker-compose.yml
 services:
   triagearr:
-    image: ghcr.io/triagearr/triagearr:rc
+    image: ghcr.io/triagearr/triagearr:latest
     container_name: triagearr
     restart: unless-stopped
     stop_grace_period: 1m    # lets the torrent being deleted finish

@@ -395,17 +395,32 @@ func pathsOverlap(a, b string) bool {
 	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
 }
 
-// unrelated reports that nothing ties the *arr's current file to the torrent:
-// neither its name nor its folder is the imported one, and its size is none of
-// the torrent's. That is what an *arr reinstalled or restored from a backup looks
-// like: it hands out again the file IDs our import history holds, for other titles.
+// unrelated reports that nothing ties the *arr's current file to the torrent: its
+// name is not the imported one, and its size is none of the torrent's. That is
+// what an *arr reinstalled or restored from a backup looks like: it hands out
+// again the file IDs our import history holds, for other titles. The same folder
+// proves nothing (another episode of the season), except for an archived release,
+// whose files have no size to compare.
 func unrelated(lk triagearr.Link, files []triagearr.TorrentFile) bool {
 	if lk.LivePath == "" || lk.ImportedPath == "" || lk.Size == 0 {
 		return false
 	}
-	return filepath.Base(lk.LivePath) != filepath.Base(lk.ImportedPath) &&
-		filepath.Dir(lk.LivePath) != filepath.Dir(lk.ImportedPath) &&
-		!slices.ContainsFunc(files, func(f triagearr.TorrentFile) bool { return f.Size == lk.Size })
+	if filepath.Base(lk.LivePath) == filepath.Base(lk.ImportedPath) ||
+		slices.ContainsFunc(files, func(f triagearr.TorrentFile) bool { return f.Size == lk.Size }) {
+		return false
+	}
+	return filepath.Dir(lk.LivePath) != filepath.Dir(lk.ImportedPath) ||
+		slices.ContainsFunc(files, func(f triagearr.TorrentFile) bool { return isVideo(f.Name) })
+}
+
+// refuseEmptyDir returns an error when the directory holds nothing, or can't be
+// read: the bare mount point of a volume that is gone.
+func refuseEmptyDir(path string) error {
+	entries, err := os.ReadDir(path)
+	if err == nil && len(entries) == 0 {
+		err = errors.New("empty directory, is the volume mounted?")
+	}
+	return err
 }
 
 // hardlinkCount counts the *arr files that may hold a second hardlink on the
@@ -440,8 +455,8 @@ func isVideo(name string) bool {
 // outcome; the preflight only audits when it stops the candidate.
 // ENOENT is not a conflict: someone (cleanup script, the user, a prior failed
 // run) already removed the inode — proceed with the qBit delete to keep state
-// consistent. Unless the save path itself is missing: that is a lost mount, and
-// "no file found" then proves nothing. A genuine FS error returns an err so the
+// consistent. Unless the save path itself is missing or empty: that is a lost
+// mount, and "no file found" then proves nothing. A genuine FS error returns an err so the
 // caller aborts the candidate.
 func (a *Actor) checkNlink(ctx context.Context, actionID int64, t triagearr.Torrent, files []triagearr.TorrentFile, arrLinks int64, auditOK bool) (bool, error) {
 	savePath := t.SavePath
@@ -476,7 +491,11 @@ func (a *Actor) checkNlink(ctx context.Context, actionID int64, t triagearr.Torr
 		}
 	}
 	if checked == 0 {
-		if _, _, err := a.opts.Stat(savePath); err != nil {
+		_, _, err := a.opts.Stat(savePath)
+		if err == nil {
+			err = refuseEmptyDir(savePath)
+		}
+		if err != nil {
 			a.audit(ctx, actionID, triagearr.AuditStepNlinkCheck, triagearr.AuditOutcomeFailed, "", 0,
 				truncate(fmt.Sprintf("save path %s: %v", savePath, err)))
 			return false, fmt.Errorf("save path %s is not reachable: %w", savePath, err)

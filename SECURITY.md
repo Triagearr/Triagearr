@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Pre-1.0: only the **latest tagged release** receives fixes.
+Only the **latest stable release** receives fixes.
 
 ## Reporting a vulnerability
 
